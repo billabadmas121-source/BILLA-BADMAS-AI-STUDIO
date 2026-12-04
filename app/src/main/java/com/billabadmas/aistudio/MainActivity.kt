@@ -137,7 +137,7 @@ fun StudioApp() {
                                 if (success) projects.add(0, "$type • ${prompt.take(55)} • $quality • AI request")
                             }
                         }
-                    }
+                    })
                     "Projects" -> ProjectsScreen(projects, cloudBusy, cloudNotice) {
                         cloudBusy = true
                         cloudNotice = "Cloud drafts load ho rahe hain..."
