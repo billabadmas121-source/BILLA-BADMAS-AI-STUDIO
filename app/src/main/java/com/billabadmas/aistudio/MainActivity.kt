@@ -139,7 +139,7 @@ fun StudioApp() {
                 Header(language) { language = it }
                 Box(Modifier.weight(1f).fillMaxWidth()) {
                 when (tab) {
-                    "होम" -> Column(Modifier.fillMaxSize()) {
+                    "होम" -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
                         AppUpdatePanel(updateAvailable, updateNotice, updateNotes) {
                             if (updateUrl.isNotBlank()) runCatching {
                                 context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(updateUrl)))
@@ -975,14 +975,14 @@ private fun SupportScreen(onSubmit: (String, String, (Boolean, String) -> Unit) 
     var message by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var notice by remember { mutableStateOf("") }
-    Column(Modifier.fillMaxSize().padding(18.dp)) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp)) {
         Text("ग्राहक सहायता", color = Gold, fontWeight = FontWeight.Bold, fontSize = 19.sp)
         Text("Apni problem likhein. सहायता ticket aapke account se save hoga.", color = Color.LightGray, fontSize = 12.sp)
         Spacer(Modifier.height(16.dp))
         OutlinedTextField(value = subject, onValueChange = { subject = it }, modifier = Modifier.fillMaxWidth(),
             label = { Text("विषय") }, singleLine = true)
         Spacer(Modifier.height(10.dp))
-        OutlinedTextField(value = message, onValueChange = { message = it }, modifier = Modifier.fillMaxWidth().weight(1f),
+        OutlinedTextField(value = message, onValueChange = { message = it }, modifier = Modifier.fillMaxWidth(),
             label = { Text("अपनी समस्या बताएँ") }, minLines = 5)
         Spacer(Modifier.height(12.dp))
         Button(onClick = {
@@ -1054,7 +1054,7 @@ private fun MediaScreen(onUpload: (Uri, (Boolean, String) -> Unit) -> Unit) {
             }
         }
     }
-    Column(Modifier.fillMaxSize().padding(18.dp)) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp)) {
         Text("मेरी मीडिया", color = Gold, fontWeight = FontWeight.Bold, fontSize = 19.sp)
         Text("Private storage • Only your account can access uploaded files.", color = Color.LightGray, fontSize = 12.sp)
         Spacer(Modifier.height(18.dp))
