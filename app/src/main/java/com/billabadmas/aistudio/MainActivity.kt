@@ -4,10 +4,13 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.items as gridItems
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -26,63 +29,173 @@ private val Red = Color(0xFFE32636)
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent { StudioHome() }
+        setContent { StudioApp() }
     }
 }
 
 @Composable
-fun StudioHome() {
-    var selected by remember { mutableStateOf("Home") }
+fun StudioApp() {
+    var tab by remember { mutableStateOf("Home") }
     var language by remember { mutableStateOf("हिन्दी") }
-    val tools = listOf("AI Video", "AI Photo", "AI Voice", "Script Writer", "AI Characters", "Lip Sync", "AI Editing", "Templates", "My Projects", "Quality Enhance")
+    var prompt by remember { mutableStateOf("") }
+    var type by remember { mutableStateOf("AI Video") }
+    var quality by remember { mutableStateOf("1080p") }
+    var notice by remember { mutableStateOf("") }
+    val projects = remember { mutableStateListOf<String>() }
+    val tools = listOf("AI Video", "AI Photo", "AI Voice", "Script Writer", "AI Characters", "Lip Sync", "AI Editing", "Templates", "Quality Enhance", "Sound Studio")
+
     MaterialTheme(colorScheme = darkColorScheme(primary = Gold, background = Black, surface = Panel)) {
         Scaffold(containerColor = Black, bottomBar = {
             NavigationBar(containerColor = Panel) {
                 listOf("Home", "Create", "Projects", "Profile").forEach { item ->
-                    NavigationBarItem(selected = selected == item, onClick = { selected = item },
+                    NavigationBarItem(selected = tab == item, onClick = { tab = item },
                         icon = { Text(when(item) { "Home" -> "⌂"; "Create" -> "✦"; "Projects" -> "▣"; else -> "●" }) },
-                        label = { Text(item) }, colors = NavigationBarItemDefaults.colors(selectedIconColor = Gold, selectedTextColor = Gold, indicatorColor = Red.copy(alpha = .2f)))
+                        label = { Text(item) },
+                        colors = NavigationBarItemDefaults.colors(selectedIconColor = Gold, selectedTextColor = Gold, indicatorColor = Red.copy(alpha = .2f)))
                 }
             }
-        }) { padding ->
-            Column(Modifier.fillMaxSize().background(Black).padding(padding).padding(18.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
-                    Column {
-                        Text("BILLA BADMAS", color = Gold, fontSize = 25.sp, fontWeight = FontWeight.Black)
-                        Text("AI STUDIO  •  CREATE WITHOUT LIMITS", color = Color.LightGray, fontSize = 10.sp)
-                    }
-                    var expanded by remember { mutableStateOf(false) }
-                    Box {
-                        TextButton(onClick = { expanded = true }) { Text(language, color = Gold) }
-                        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-                            listOf("हिन्दी", "English", "Hinglish").forEach { DropdownMenuItem(text = { Text(it) }, onClick = { language = it; expanded = false }) }
+        }) { inset ->
+            Column(Modifier.fillMaxSize().background(Black).padding(inset)) {
+                Header(language) { language = it }
+                when (tab) {
+                    "Home" -> HomeScreen(tools) { type = it; tab = "Create" }
+                    "Create" -> CreateScreen(prompt, { prompt = it }, type, { type = it }, quality, { quality = it }, notice) {
+                        if (prompt.isBlank()) notice = "Pehle apna idea likhiye."
+                        else {
+                            projects.add(0, "$type • ${prompt.take(55)} • $quality")
+                            prompt = ""
+                            notice = "Draft Projects mein save ho gaya."
                         }
                     }
+                    "Projects" -> ProjectsScreen(projects)
+                    else -> ProfileScreen(language, projects.size)
                 }
-                Spacer(Modifier.height(22.dp))
-                Surface(color = Panel, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(18.dp)) {
-                        Text("CREATE LIKE A BOSS", color = Gold, fontSize = 19.sp, fontWeight = FontWeight.Bold)
-                        Text("Your AI-powered creative studio", color = Color.LightGray)
-                        Spacer(Modifier.height(12.dp))
-                        Button(onClick = { selected = "Create" }, colors = ButtonDefaults.buttonColors(containerColor = Red)) { Text("Start Creating") }
-                    }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Header(language: String, onLanguage: (String) -> Unit) {
+    var expanded by remember { mutableStateOf(false) }
+    Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 13.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+        Column {
+            Text("BILLA BADMAS", color = Gold, fontSize = 23.sp, fontWeight = FontWeight.Black)
+            Text("AI STUDIO • CREATE WITHOUT LIMITS", color = Color.LightGray, fontSize = 9.sp)
+        }
+        Box {
+            TextButton(onClick = { expanded = true }) { Text(language, color = Gold) }
+            DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                listOf("हिन्दी", "English", "Hinglish").forEach {
+                    DropdownMenuItem(text = { Text(it) }, onClick = { onLanguage(it); expanded = false })
                 }
-                Spacer(Modifier.height(20.dp))
-                Text(if (selected == "Home") "CREATIVE TOOLS" else selected.uppercase(), color = Gold, fontWeight = FontWeight.Bold)
-                Spacer(Modifier.height(10.dp))
-                LazyVerticalGrid(columns = GridCells.Fixed(2), verticalArrangement = Arrangement.spacedBy(10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    items(tools) { tool ->
-                        Surface(color = Panel, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
-                            Column(Modifier.padding(16.dp)) {
-                                Text("✦", color = Red, fontSize = 22.sp)
-                                Text(tool, color = Color.White, fontWeight = FontWeight.SemiBold)
-                                Text("Coming soon", color = Color.Gray, fontSize = 11.sp)
-                            }
-                        }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HomeScreen(tools: List<String>, onCreate: (String) -> Unit) {
+    Column(Modifier.fillMaxSize().padding(horizontal = 18.dp)) {
+        Surface(color = Panel, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(18.dp)) {
+                Text("CREATE LIKE A BOSS", color = Gold, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                Text("Your creative studio starts here.", color = Color.LightGray)
+                Spacer(Modifier.height(12.dp))
+                Button(onClick = { onCreate("AI Video") }, colors = ButtonDefaults.buttonColors(containerColor = Red)) {
+                    Text("Start Creating", color = Color.White)
+                }
+            }
+        }
+        Spacer(Modifier.height(18.dp))
+        Text("CREATIVE TOOLS", color = Gold, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(10.dp))
+        LazyVerticalGrid(columns = GridCells.Fixed(2), modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            gridItems(tools) { tool ->
+                Surface(color = Panel, shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth().clickable { onCreate(tool) }) {
+                    Column(Modifier.padding(15.dp)) {
+                        Text("✦", color = Red, fontSize = 22.sp)
+                        Text(tool, color = Color.White, fontWeight = FontWeight.SemiBold)
+                        Text("Open studio ›", color = Gold, fontSize = 11.sp)
                     }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun CreateScreen(prompt: String, onPrompt: (String) -> Unit, type: String, onType: (String) -> Unit,
+                         quality: String, onQuality: (String) -> Unit, notice: String, onSave: () -> Unit) {
+    Column(Modifier.fillMaxSize().padding(horizontal = 18.dp)) {
+        Text("CREATE YOUR CONTENT", color = Gold, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+        Text("Apna idea likhein aur project draft banayein.", color = Color.LightGray, fontSize = 12.sp)
+        Spacer(Modifier.height(12.dp))
+        Text("CONTENT TYPE", color = Gold, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+        Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+            listOf("AI Video", "AI Photo", "AI Voice").forEach {
+                FilterChip(selected = type == it, onClick = { onType(it) }, label = { Text(it, fontSize = 11.sp) })
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+        Text("YOUR IDEA / PROMPT", color = Gold, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+        OutlinedTextField(value = prompt, onValueChange = onPrompt, modifier = Modifier.fillMaxWidth().height(145.dp),
+            placeholder = { Text("Example: Ek royal gangster billi ki cinematic kahani...") },
+            colors = OutlinedTextFieldDefaults.colors(focusedTextColor = Color.White, unfocusedTextColor = Color.White,
+                focusedBorderColor = Gold, unfocusedBorderColor = Color.Gray, cursorColor = Gold))
+        Spacer(Modifier.height(10.dp))
+        Text("OUTPUT QUALITY", color = Gold, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf("720p", "1080p", "4K").forEach {
+                FilterChip(selected = quality == it, onClick = { onQuality(it) }, label = { Text(it) })
+            }
+        }
+        Spacer(Modifier.height(14.dp))
+        Button(onClick = onSave, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Red)) {
+            Text("SAVE PROJECT DRAFT", color = Color.White)
+        }
+        if (notice.isNotBlank()) Text(notice, color = Gold, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
+        Spacer(Modifier.height(10.dp))
+        Text("Note: Is build mein draft saving hai. Real AI generation ke liye secure AI server/API integration abhi baaki hai.",
+            color = Color.Gray, fontSize = 11.sp)
+    }
+}
+
+@Composable
+private fun ProjectsScreen(projects: List<String>) {
+    Column(Modifier.fillMaxSize().padding(18.dp)) {
+        Text("MY PROJECTS", color = Gold, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+        Spacer(Modifier.height(12.dp))
+        if (projects.isEmpty()) Text("Abhi koi project nahi hai. Create tab se pehla draft banayein.", color = Color.LightGray)
+        else LazyColumn(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+            items(projects) { project ->
+                Surface(color = Panel, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
+                    Text(project, color = Color.White, modifier = Modifier.padding(15.dp))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ProfileScreen(language: String, count: Int) {
+    Column(Modifier.fillMaxSize().padding(18.dp)) {
+        Text("YOUR STUDIO", color = Gold, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+        Spacer(Modifier.height(14.dp))
+        Surface(color = Panel, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(18.dp)) {
+                Text("BILLA BADMAS AI STUDIO", color = Color.White, fontWeight = FontWeight.Bold)
+                Text("CREATE WITHOUT LIMITS", color = Gold, fontSize = 11.sp)
+                Spacer(Modifier.height(10.dp))
+                Text("App language: $language", color = Color.LightGray)
+                Text("Draft projects: $count", color = Color.LightGray)
+                Text("Plan: Free testing build", color = Color.LightGray)
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        Text("Account, cloud sync and support will be connected in the next integration phase.", color = Color.Gray, fontSize = 12.sp)
     }
 }
