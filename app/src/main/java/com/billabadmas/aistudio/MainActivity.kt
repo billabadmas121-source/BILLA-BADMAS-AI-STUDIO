@@ -4,6 +4,7 @@ import android.os.Bundle
 import android.content.Context
 import androidx.compose.ui.platform.LocalContext
 import org.json.JSONArray
+import com.google.firebase.auth.FirebaseAuth
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
@@ -45,6 +46,10 @@ fun StudioApp() {
     var type by remember { mutableStateOf("AI Video") }
     var quality by remember { mutableStateOf("1080p") }
     var notice by remember { mutableStateOf("") }
+    val auth = remember { FirebaseAuth.getInstance() }
+    var signedInEmail by remember { mutableStateOf(auth.currentUser?.email.orEmpty()) }
+    var authBusy by remember { mutableStateOf(false) }
+    var authError by remember { mutableStateOf("") }
     val projects = remember {
         mutableStateListOf<String>().apply {
             val stored = context.getSharedPreferences("billa_studio", Context.MODE_PRIVATE)
@@ -58,7 +63,28 @@ fun StudioApp() {
     val tools = listOf("AI Video", "AI Photo", "AI Voice", "Script Writer", "AI Characters", "Lip Sync", "AI Editing", "Templates", "Quality Enhance", "Sound Studio")
 
     MaterialTheme(colorScheme = darkColorScheme(primary = Gold, background = Black, surface = Panel)) {
-        Scaffold(containerColor = Black, bottomBar = {
+        if (signedInEmail.isBlank()) {
+            AuthScreen(authBusy, authError,
+                onSignIn = { email, password ->
+                    authBusy = true
+                    authError = ""
+                    auth.signInWithEmailAndPassword(email.trim(), password).addOnCompleteListener { task ->
+                        authBusy = false
+                        if (task.isSuccessful) signedInEmail = auth.currentUser?.email.orEmpty()
+                        else authError = task.exception?.localizedMessage ?: "Login failed."
+                    }
+                },
+                onSignUp = { email, password ->
+                    authBusy = true
+                    authError = ""
+                    auth.createUserWithEmailAndPassword(email.trim(), password).addOnCompleteListener { task ->
+                        authBusy = false
+                        if (task.isSuccessful) signedInEmail = auth.currentUser?.email.orEmpty()
+                        else authError = task.exception?.localizedMessage ?: "Sign up failed."
+                    }
+                }
+            )
+        } else Scaffold(containerColor = Black, bottomBar = {
             NavigationBar(containerColor = Panel) {
                 listOf("Home", "Create", "Projects", "Profile").forEach { item ->
                     NavigationBarItem(selected = tab == item, onClick = { tab = item },
@@ -85,7 +111,10 @@ fun StudioApp() {
                         }
                     }
                     "Projects" -> ProjectsScreen(projects)
-                    else -> ProfileScreen(language, projects.size)
+                    else -> ProfileScreen(language, projects.size, signedInEmail) {
+                        auth.signOut()
+                        signedInEmail = ""
+                    }
                 }
             }
         }
@@ -198,7 +227,7 @@ private fun ProjectsScreen(projects: List<String>) {
 }
 
 @Composable
-private fun ProfileScreen(language: String, count: Int) {
+private fun ProfileScreen(language: String, count: Int, email: String, onSignOut: () -> Unit) {
     Column(Modifier.fillMaxSize().padding(18.dp)) {
         Text("YOUR STUDIO", color = Gold, fontWeight = FontWeight.Bold, fontSize = 18.sp)
         Spacer(Modifier.height(14.dp))
@@ -207,12 +236,56 @@ private fun ProfileScreen(language: String, count: Int) {
                 Text("BILLA BADMAS AI STUDIO", color = Color.White, fontWeight = FontWeight.Bold)
                 Text("CREATE WITHOUT LIMITS", color = Gold, fontSize = 11.sp)
                 Spacer(Modifier.height(10.dp))
+                Text("Signed in: $email", color = Color.LightGray)
                 Text("App language: $language", color = Color.LightGray)
                 Text("Draft projects: $count", color = Color.LightGray)
                 Text("Plan: Free testing build", color = Color.LightGray)
             }
         }
         Spacer(Modifier.height(12.dp))
-        Text("Offline drafts are stored on this device. Cloud sync, account sign-in and support need their backend integrations.", color = Color.Gray, fontSize = 12.sp)
+        Text("Offline drafts are stored on this device. Cloud sync and AI generation still need their secure service integration.", color = Color.Gray, fontSize = 12.sp)
+        Spacer(Modifier.height(12.dp))
+        OutlinedButton(onClick = onSignOut) { Text("SIGN OUT", color = Gold) }
+    }
+}
+
+@Composable
+private fun AuthScreen(
+    busy: Boolean,
+    error: String,
+    onSignIn: (String, String) -> Unit,
+    onSignUp: (String, String) -> Unit
+) {
+    var isSignUp by remember { mutableStateOf(false) }
+    var email by remember { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+    var confirm by remember { mutableStateOf("") }
+    Column(Modifier.fillMaxSize().background(Black).padding(24.dp), verticalArrangement = Arrangement.Center) {
+        Text("BILLA BADMAS", color = Gold, fontSize = 28.sp, fontWeight = FontWeight.Black)
+        Text("AI STUDIO • CREATE WITHOUT LIMITS", color = Color.LightGray, fontSize = 11.sp)
+        Spacer(Modifier.height(28.dp))
+        Text(if (isSignUp) "CREATE ACCOUNT" else "WELCOME BACK", color = Gold, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(12.dp))
+        OutlinedTextField(value = email, onValueChange = { email = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Email") }, singleLine = true)
+        Spacer(Modifier.height(8.dp))
+        OutlinedTextField(value = password, onValueChange = { password = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Password") }, singleLine = true)
+        if (isSignUp) {
+            Spacer(Modifier.height(8.dp))
+            OutlinedTextField(value = confirm, onValueChange = { confirm = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Confirm password") }, singleLine = true)
+        }
+        if (error.isNotBlank()) Text(error, color = Red, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
+        Spacer(Modifier.height(14.dp))
+        Button(
+            onClick = {
+                if (isSignUp) onSignUp(email, password) else onSignIn(email, password)
+            },
+            enabled = !busy && email.contains("@") && password.length >= 6 && (!isSignUp || password == confirm),
+            modifier = Modifier.fillMaxWidth(),
+            colors = ButtonDefaults.buttonColors(containerColor = Red)
+        ) { Text(if (busy) "PLEASE WAIT..." else if (isSignUp) "CREATE ACCOUNT" else "SIGN IN", color = Color.White) }
+        TextButton(onClick = { isSignUp = !isSignUp; confirm = "" }) {
+            Text(if (isSignUp) "Already have an account? Sign in" else "New here? Create account", color = Gold)
+        }
+        Text("Email/password provider must be enabled in Firebase Console.", color = Color.Gray, fontSize = 11.sp)
     }
 }
