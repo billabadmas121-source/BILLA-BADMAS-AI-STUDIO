@@ -1,6 +1,9 @@
 package com.billabadmas.aistudio
 
 import android.os.Bundle
+import android.content.Context
+import androidx.compose.ui.platform.LocalContext
+import org.json.JSONArray
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
@@ -35,13 +38,23 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 fun StudioApp() {
+    val context = LocalContext.current
     var tab by remember { mutableStateOf("Home") }
     var language by remember { mutableStateOf("हिन्दी") }
     var prompt by remember { mutableStateOf("") }
     var type by remember { mutableStateOf("AI Video") }
     var quality by remember { mutableStateOf("1080p") }
     var notice by remember { mutableStateOf("") }
-    val projects = remember { mutableStateListOf<String>() }
+    val projects = remember {
+        mutableStateListOf<String>().apply {
+            val stored = context.getSharedPreferences("billa_studio", Context.MODE_PRIVATE)
+                .getString("projects", "[]") ?: "[]"
+            runCatching {
+                val array = JSONArray(stored)
+                for (i in 0 until array.length()) add(array.getString(i))
+            }
+        }
+    }
     val tools = listOf("AI Video", "AI Photo", "AI Voice", "Script Writer", "AI Characters", "Lip Sync", "AI Editing", "Templates", "Quality Enhance", "Sound Studio")
 
     MaterialTheme(colorScheme = darkColorScheme(primary = Gold, background = Black, surface = Panel)) {
@@ -63,6 +76,10 @@ fun StudioApp() {
                         if (prompt.isBlank()) notice = "Pehle apna idea likhiye."
                         else {
                             projects.add(0, "$type • ${prompt.take(55)} • $quality")
+                            val array = JSONArray()
+                            projects.forEach { array.put(it) }
+                            context.getSharedPreferences("billa_studio", Context.MODE_PRIVATE)
+                                .edit().putString("projects", array.toString()).apply()
                             prompt = ""
                             notice = "Draft Projects mein save ho gaya."
                         }
@@ -159,7 +176,7 @@ private fun CreateScreen(prompt: String, onPrompt: (String) -> Unit, type: Strin
         }
         if (notice.isNotBlank()) Text(notice, color = Gold, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
         Spacer(Modifier.height(10.dp))
-        Text("Note: Is build mein draft saving hai. Real AI generation ke liye secure AI server/API integration abhi baaki hai.",
+        Text("Drafts is device par offline save hote hain. Cloud sync aur real AI generation secure server setup ke baad enable honge.",
             color = Color.Gray, fontSize = 11.sp)
     }
 }
@@ -196,6 +213,6 @@ private fun ProfileScreen(language: String, count: Int) {
             }
         }
         Spacer(Modifier.height(12.dp))
-        Text("Account, cloud sync and support will be connected in the next integration phase.", color = Color.Gray, fontSize = 12.sp)
+        Text("Offline drafts are stored on this device. Cloud sync, account sign-in and support need their backend integrations.", color = Color.Gray, fontSize = 12.sp)
     }
 }
