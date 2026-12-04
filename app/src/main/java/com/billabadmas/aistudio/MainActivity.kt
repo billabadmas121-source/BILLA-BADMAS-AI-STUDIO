@@ -347,6 +347,8 @@ private fun CreateScreen(prompt: String, onPrompt: (String) -> Unit, type: Strin
     var selectedStory by remember { mutableStateOf("") }
     var storyBusy by remember { mutableStateOf(false) }
     var storyNotice by remember { mutableStateOf("") }
+    var episodePartScripts by remember { mutableStateOf<List<String>>(emptyList()) }
+    var episodeScriptBusy by remember { mutableStateOf(false) }
     var voiceNotice by remember { mutableStateOf("") }
     var ttsReady by remember { mutableStateOf(false) }
     var slideshowUris by remember { mutableStateOf<List<Uri>>(emptyList()) }
@@ -416,6 +418,29 @@ private fun CreateScreen(prompt: String, onPrompt: (String) -> Unit, type: Strin
                     Row(Modifier.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
                         RadioButton(selected = selectedStory == idea, onClick = { selectedStory = idea })
                         Text("कहानी ${index + 1}: $idea", color = Color.White, fontSize = 12.sp)
+                    }
+                }
+            }
+            if (selectedStory.isNotBlank()) {
+                Spacer(Modifier.height(8.dp))
+                Button(onClick = {
+                    episodeScriptBusy = true
+                    storyNotice = "AI poori kahani ko $episodeParts connected Parts mein likh raha hai..."
+                    requestEpisodeParts(context, selectedStory, episodeGenre, episodeVoiceLanguage, episodeVisualStyle, episodeParts) { parts, detail ->
+                        episodeScriptBusy = false
+                        episodePartScripts = parts
+                        storyNotice = detail
+                    }
+                }, enabled = !episodeScriptBusy, modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.buttonColors(containerColor = Gold)) {
+                    Text(if (episodeScriptBusy) "EPISODES LIKHE JA RAHE HAIN..." else "GENERATE FULL STORY • $episodeParts PARTS", color = Black)
+                }
+                episodePartScripts.forEachIndexed { index, part ->
+                    Surface(color = Panel, shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(12.dp)) {
+                            Text("PART ${index + 1}", color = Gold, fontWeight = FontWeight.Bold)
+                            Text(part, color = Color.White, fontSize = 12.sp)
+                        }
                     }
                 }
             }
@@ -1164,6 +1189,54 @@ private fun exportPhotoSlideshow(context: Context, photos: List<Uri>, onResult: 
         onResult(false, "Export start failed: " + (e.localizedMessage ?: "unknown error"))
     }
 }
+
+
+private fun requestEpisodeParts(
+    context: Context, story: String, genre: String, language: String, style: String, partCount: Int,
+    onResult: (List<String>, String) -> Unit
+) {
+    val user = FirebaseAuth.getInstance().currentUser
+    if (user == null) { onResult(emptyList(), "Login required."); return }
+    user.getIdToken(true).addOnSuccessListener { tokenResult ->
+        val token = tokenResult.token
+        if (token.isNullOrBlank()) { onResult(emptyList(), "Firebase token missing."); return@addOnSuccessListener }
+        Thread {
+            var connection: HttpURLConnection? = null
+            try {
+                val endpoint = "${BuildConfig.SUPABASE_URL}/functions/v1/ai-generate"
+                connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
+                    requestMethod = "POST"; connectTimeout = 20000; readTimeout = 90000; doOutput = true
+                    setRequestProperty("apikey", BuildConfig.SUPABASE_PUBLISHABLE_KEY)
+                    setRequestProperty("Authorization", "Bearer $token")
+                    setRequestProperty("Content-Type", "application/json")
+                }
+                val request = "Write exactly $partCount connected short-video episode parts for this selected story: $story\nGenre: $genre. Voice language: $language. Visual style: $style.\nEach part needs scene directions, character dialogue, narration, sound cues and a cliffhanger/transition. Keep character names and continuity consistent.\nReturn ONLY a valid JSON array of exactly $partCount strings. No markdown or text outside JSON."
+                val payload = JSONObject().put("type", "Script Writer").put("prompt", request)
+                    .put("language", language).put("quality", "720p").toString()
+                OutputStreamWriter(connection.outputStream, Charsets.UTF_8).use { it.write(payload) }
+                val code = connection.responseCode
+                val raw = (if (code in 200..299) connection.inputStream else connection.errorStream)
+                    ?.bufferedReader()?.use { it.readText() }.orEmpty()
+                val data = JSONObject(raw)
+                if (code !in 200..299) throw IllegalStateException(data.optString("message").ifBlank { data.optString("error", "HTTP $code") })
+                val response = data.optString("text")
+                val start = response.indexOf('['); val end = response.lastIndexOf(']')
+                if (start < 0 || end <= start) throw IllegalStateException("AI script JSON format nahi mila.")
+                val arr = JSONArray(response.substring(start, end + 1))
+                val parts = (0 until arr.length()).map { arr.getString(it).trim() }.filter { it.isNotBlank() }
+                if (parts.size != partCount) throw IllegalStateException("AI ne $partCount ke badle ${parts.size} Parts diye. Dobara try karein.")
+                android.os.Handler(android.os.Looper.getMainLooper()).post {
+                    onResult(parts, "AI ke $partCount story Parts ready hain. Abhi scripts hain; moving AI video rendering alag se integrate karna baaki hai.")
+                }
+            } catch (e: Exception) {
+                android.os.Handler(android.os.Looper.getMainLooper()).post {
+                    onResult(emptyList(), "Episode script generate nahi hui: ${e.localizedMessage ?: "network error"}")
+                }
+            } finally { connection?.disconnect() }
+        }.start()
+    }.addOnFailureListener { onResult(emptyList(), it.localizedMessage ?: "Firebase token error") }
+}
+
 
 private fun requestEpisodeStoryIdeas(context: Context, idea: String, genre: String, language: String,
     onResult: (List<String>, String) -> Unit) {
