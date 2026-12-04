@@ -500,10 +500,28 @@ private fun CreateScreen(prompt: String, onPrompt: (String) -> Unit, type: Strin
             }
         }
         if (generationResultUrl.isNotBlank()) {
-            Text("YOUR GENERATED FILE IS READY", color = Gold, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp))
-            TextButton(onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(generationResultUrl))) }) {
-                Text("OPEN / DOWNLOAD RESULT", color = Gold)
+            var downloadBusy by remember { mutableStateOf(false) }
+            var downloadNotice by remember { mutableStateOf("") }
+            Text("YOUR GENERATED AI VIDEO IS READY", color = Gold, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp))
+            Button(
+                onClick = {
+                    downloadBusy = true
+                    downloadNotice = "MP4 download ho raha hai..."
+                    downloadGeneratedVideoToGallery(context, generationResultUrl) { success, detail ->
+                        downloadBusy = false
+                        downloadNotice = detail
+                    }
+                },
+                enabled = !downloadBusy,
+                modifier = Modifier.fillMaxWidth(),
+                colors = ButtonDefaults.buttonColors(containerColor = Gold)
+            ) {
+                Text(if (downloadBusy) "DOWNLOADING MP4..." else "DOWNLOAD MP4 TO PHONE", color = Black)
             }
+            TextButton(onClick = { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(generationResultUrl))) } }) {
+                Text("OPEN VIDEO LINK", color = Gold)
+            }
+            if (downloadNotice.isNotBlank()) Text(downloadNotice, color = Gold, fontSize = 11.sp)
         }
         Spacer(Modifier.height(10.dp))
         if (type == "Script Writer") {
@@ -1142,6 +1160,92 @@ private fun checkAiGenerationStatus(
             } finally { connection?.disconnect() }
         }.start()
     }.addOnFailureListener { onResult("failed", null, it.localizedMessage ?: "Firebase token error") }
+}
+
+private fun downloadGeneratedVideoToGallery(context: Context, videoUrl: String, onResult: (Boolean, String) -> Unit) {
+    if (!videoUrl.startsWith("https://")) {
+        onResult(false, "Secure HTTPS video link required.")
+        return
+    }
+    Thread {
+        var connection: HttpURLConnection? = null
+        var savedUri: Uri? = null
+        try {
+            connection = (URL(videoUrl).openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = 20000
+                readTimeout = 120000
+                instanceFollowRedirects = true
+            }
+            val code = connection.responseCode
+            if (code !in 200..299) throw IllegalStateException("Video download failed: HTTP $code")
+            val mime = connection.contentType?.substringBefore(";")?.trim().orEmpty()
+            if (mime.isNotBlank() && !mime.startsWith("video/") && mime != "application/octet-stream") {
+                throw IllegalStateException("Server ne MP4 video nahi bheja ($mime).")
+            }
+            val fileName = "BillaBadmas_AI_" + System.currentTimeMillis() + ".mp4"
+            if (android.os.Build.VERSION.SDK_INT >= 29) {
+                val values = ContentValues().apply {
+                    put(MediaStore.Video.Media.DISPLAY_NAME, fileName)
+                    put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")
+                    put(MediaStore.Video.Media.RELATIVE_PATH, Environment.DIRECTORY_MOVIES + "/BillaBadmas")
+                    put(MediaStore.Video.Media.IS_PENDING, 1)
+                }
+                savedUri = context.contentResolver.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values)
+                    ?: throw IllegalStateException("Gallery mein file create nahi hui.")
+                val target = context.contentResolver.openOutputStream(savedUri!!)
+                    ?: throw IllegalStateException("Gallery output stream nahi khula.")
+                target.use { output ->
+                    connection.inputStream.use { input ->
+                        val buffer = ByteArray(64 * 1024)
+                        var total = 0L
+                        while (true) {
+                            val count = input.read(buffer)
+                            if (count < 0) break
+                            total += count
+                            if (total > 1024L * 1024L * 1024L) throw IllegalStateException("Video 1 GB se bada hai; download roka gaya.")
+                            output.write(buffer, 0, count)
+                        }
+                        if (total == 0L) throw IllegalStateException("Downloaded video empty hai.")
+                    }
+                }
+                context.contentResolver.update(savedUri!!, ContentValues().apply {
+                    put(MediaStore.Video.Media.IS_PENDING, 0)
+                }, null, null)
+                android.os.Handler(android.os.Looper.getMainLooper()).post {
+                    onResult(true, "MP4 Gallery ke Movies/BillaBadmas folder mein save ho gaya.")
+                }
+            } else {
+                val folder = context.getExternalFilesDir(Environment.DIRECTORY_MOVIES)
+                    ?: throw IllegalStateException("Phone storage folder unavailable.")
+                val output = File(folder, fileName)
+                connection.inputStream.use { input ->
+                    output.outputStream().use { stream ->
+                        val buffer = ByteArray(64 * 1024)
+                        var total = 0L
+                        while (true) {
+                            val count = input.read(buffer)
+                            if (count < 0) break
+                            total += count
+                            if (total > 1024L * 1024L * 1024L) throw IllegalStateException("Video 1 GB se bada hai; download roka gaya.")
+                            stream.write(buffer, 0, count)
+                        }
+                        if (total == 0L) throw IllegalStateException("Downloaded video empty hai.")
+                    }
+                }
+                android.os.Handler(android.os.Looper.getMainLooper()).post {
+                    onResult(true, "MP4 app ke Movies folder mein save ho gaya: $fileName")
+                }
+            }
+        } catch (e: Exception) {
+            savedUri?.let { runCatching { context.contentResolver.delete(it, null, null) } }
+            android.os.Handler(android.os.Looper.getMainLooper()).post {
+                onResult(false, "MP4 save nahi hua: " + (e.localizedMessage ?: "unknown error"))
+            }
+        } finally {
+            connection?.disconnect()
+        }
+    }.start()
 }
 
 private fun exportPhotoSlideshow(context: Context, photos: List<Uri>, onResult: (Boolean, String) -> Unit) {
