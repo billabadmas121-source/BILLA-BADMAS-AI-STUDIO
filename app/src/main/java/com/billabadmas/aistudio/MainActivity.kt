@@ -407,24 +407,81 @@ private fun CreateScreen(prompt: String, onPrompt: (String) -> Unit, type: Strin
             Text("Offline template-based script builder. It works without an AI API; it is not cloud AI.", color = Color.LightGray, fontSize = 11.sp)
         }
         if (type == "एआई आवाज़") {
+            var voiceLanguage by remember { mutableStateOf("Hindi") }
+            var voiceMenu by remember { mutableStateOf(false) }
+            var voiceChoiceMenu by remember { mutableStateOf(false) }
+            var selectedVoiceName by remember { mutableStateOf("") }
+            var speechRate by remember { mutableFloatStateOf(1.0f) }
+            var speechPitch by remember { mutableFloatStateOf(1.0f) }
+            val voiceLocale = when (voiceLanguage) {
+                "English" -> Locale.forLanguageTag("en-IN")
+                "Urdu" -> Locale.forLanguageTag("ur-PK")
+                "Bhojpuri" -> Locale.forLanguageTag("bho-IN")
+                else -> Locale.forLanguageTag("hi-IN")
+            }
+            val deviceVoices = localTts.voices?.filter { it.locale.language == voiceLocale.language }
+                ?.sortedBy { it.name } ?: emptyList()
             Spacer(Modifier.height(10.dp))
-            OutlinedButton(
-                onClick = {
-                    val languageStatus = localTts.setLanguage(Locale.getDefault())
-                    if (languageStatus == TextToSpeech.LANG_MISSING_DATA || languageStatus == TextToSpeech.LANG_NOT_SUPPORTED) {
-                        voiceNotice = "Is device par selected system voice available nahi hai. Android Settings mein offline voice data install karein."
-                    } else {
-                        localTts.speak(prompt, TextToSpeech.QUEUE_FLUSH, null, "billa-offline-preview")
-                        voiceNotice = "Device ka installed voice engine preview chala raha hai. Koi paid cloud API use nahi hui."
+            Text("VOICE LANGUAGE", color = Gold, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            Box {
+                OutlinedButton(onClick = { voiceMenu = true }, modifier = Modifier.fillMaxWidth()) {
+                    Text("$voiceLanguage  ▾", color = Gold)
+                }
+                DropdownMenu(expanded = voiceMenu, onDismissRequest = { voiceMenu = false }) {
+                    listOf("Hindi", "Hinglish", "English", "Bhojpuri", "Urdu").forEach { option ->
+                        DropdownMenuItem(text = { Text(option) }, onClick = {
+                            voiceLanguage = option
+                            selectedVoiceName = ""
+                            voiceMenu = false
+                        })
                     }
-                },
-                enabled = ttsReady && prompt.isNotBlank(),
-                modifier = Modifier.fillMaxWidth()
-            ) { Text("PLAY DEVICE VOICE PREVIEW", color = Gold) }
+                }
+            }
+            Text("DEVICE VOICE", color = Gold, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            Box {
+                OutlinedButton(onClick = { voiceChoiceMenu = true }, enabled = ttsReady && deviceVoices.isNotEmpty(),
+                    modifier = Modifier.fillMaxWidth()) {
+                    Text(if (selectedVoiceName.isBlank()) "Default installed voice  ▾" else "$selectedVoiceName  ▾", color = Gold)
+                }
+                DropdownMenu(expanded = voiceChoiceMenu, onDismissRequest = { voiceChoiceMenu = false }) {
+                    deviceVoices.forEach { voice ->
+                        DropdownMenuItem(text = { Text(voice.name) }, onClick = {
+                            selectedVoiceName = voice.name
+                            voiceChoiceMenu = false
+                        })
+                    }
+                }
+            }
+            Text("SPEAKING SPEED  ${String.format("%.1fx", speechRate)}", color = Gold, fontSize = 11.sp)
+            Slider(value = speechRate, onValueChange = { speechRate = it }, valueRange = 0.7f..1.3f)
+            Text("VOICE PITCH  ${String.format("%.1fx", speechPitch)}", color = Gold, fontSize = 11.sp)
+            Slider(value = speechPitch, onValueChange = { speechPitch = it }, valueRange = 0.7f..1.3f)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = {
+                    val status = localTts.setLanguage(voiceLocale)
+                    if (status == TextToSpeech.LANG_MISSING_DATA || status == TextToSpeech.LANG_NOT_SUPPORTED) {
+                        voiceNotice = "$voiceLanguage voice is not installed on this device. Install its speech data in Android Text-to-Speech settings."
+                    } else {
+                        val chosen = deviceVoices.firstOrNull { it.name == selectedVoiceName }
+                        if (chosen != null) localTts.voice = chosen
+                        localTts.setSpeechRate(speechRate)
+                        localTts.setPitch(speechPitch)
+                        localTts.speak(prompt, TextToSpeech.QUEUE_FLUSH, null, "billa-offline-preview")
+                        voiceNotice = "Playing installed $voiceLanguage device voice. Free local preview; voice availability depends on this phone."
+                    }
+                }, enabled = ttsReady && prompt.isNotBlank(), modifier = Modifier.weight(1f),
+                    colors = ButtonDefaults.buttonColors(containerColor = Gold)) {
+                    Text("PLAY VOICE", color = Black)
+                }
+                OutlinedButton(onClick = { localTts.stop(); voiceNotice = "Voice stopped." }, enabled = ttsReady) {
+                    Text("STOP", color = Gold)
+                }
+            }
             if (voiceNotice.isNotBlank()) Text(voiceNotice, color = Gold, fontSize = 11.sp)
-            Text("Voice preview uses your Android device's installed Text-to-Speech voice. Voice quality and offline availability depend on the device.", color = Color.LightGray, fontSize = 11.sp)
+            Text("Hinglish uses the Hindi voice. Bhojpuri/Urdu work only if your phone has a compatible installed voice. This is local device TTS, not a cloud AI voice clone; male/female choices depend on voices installed on your phone.",
+                color = Color.LightGray, fontSize = 11.sp)
         }
-        Text("₹0 FREE MODE: Paid AI APIs are disabled. एआई वीडियो/Photo generation stays paused until a genuinely free/on-device model is connected.",
+        Text("₹0 FREE MODE: Local voice preview and offline drafts work without paid APIs. Cloud AI video rendering and downloadable studio-grade voice generation are still under development.",
             color = Color.Gray, fontSize = 11.sp)
     }
 }
