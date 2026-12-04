@@ -53,6 +53,8 @@ fun StudioApp() {
     var type by remember { mutableStateOf("AI Video") }
     var quality by remember { mutableStateOf("1080p") }
     var notice by remember { mutableStateOf("") }
+    var generationNotice by remember { mutableStateOf("") }
+    var generationBusy by remember { mutableStateOf(false) }
     val auth = remember { FirebaseAuth.getInstance() }
     var signedInEmail by remember { mutableStateOf(auth.currentUser?.email.orEmpty()) }
     var authBusy by remember { mutableStateOf(false) }
@@ -107,7 +109,7 @@ fun StudioApp() {
                 Header(language) { language = it }
                 when (tab) {
                     "Home" -> HomeScreen(tools) { type = it; tab = "Create" }
-                    "Create" -> CreateScreen(prompt, { prompt = it }, type, { type = it }, quality, { quality = it }, notice) {
+                    "Create" -> CreateScreen(prompt, { prompt = it }, type, { type = it }, quality, { quality = it }, notice, generationNotice, generationBusy, {
                         if (prompt.isBlank()) notice = "Pehle apna idea likhiye."
                         else {
                             projects.add(0, "$type • ${prompt.take(55)} • $quality")
@@ -122,6 +124,17 @@ fun StudioApp() {
                             notice = "Device par save ho gaya. Cloud backup ho raha hai..."
                             syncDraftToSupabase(context, savedType, savedPrompt, savedQuality) { success, detail ->
                                 notice = if (success) "Device + Supabase cloud par draft save ho gaya." else "Device par save ho gaya; cloud backup pending: $detail"
+                            }
+                        }
+                    }, onGenerate = {
+                        if (prompt.isBlank()) generationNotice = "Pehle apna AI prompt likhiye."
+                        else {
+                            generationBusy = true
+                            generationNotice = "Secure AI request submit ho rahi hai..."
+                            submitAiGenerationRequest(context, type, prompt, quality) { success, detail ->
+                                generationBusy = false
+                                generationNotice = detail
+                                if (success) projects.add(0, "$type • ${prompt.take(55)} • $quality • AI request")
                             }
                         }
                     }
@@ -217,7 +230,7 @@ private fun HomeScreen(tools: List<String>, onCreate: (String) -> Unit) {
 
 @Composable
 private fun CreateScreen(prompt: String, onPrompt: (String) -> Unit, type: String, onType: (String) -> Unit,
-                         quality: String, onQuality: (String) -> Unit, notice: String, onSave: () -> Unit) {
+                         quality: String, onQuality: (String) -> Unit, notice: String, generationNotice: String, generationBusy: Boolean, onSave: () -> Unit, onGenerate: () -> Unit) {
     Column(Modifier.fillMaxSize().padding(horizontal = 18.dp)) {
         Text("CREATE YOUR CONTENT", color = Gold, fontWeight = FontWeight.Bold, fontSize = 18.sp)
         Text("Apna idea likhein aur project draft banayein.", color = Color.LightGray, fontSize = 12.sp)
@@ -246,8 +259,14 @@ private fun CreateScreen(prompt: String, onPrompt: (String) -> Unit, type: Strin
             Text("SAVE PROJECT DRAFT", color = Color.White)
         }
         if (notice.isNotBlank()) Text(notice, color = Gold, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
+        Spacer(Modifier.height(8.dp))
+        Button(onClick = onGenerate, enabled = !generationBusy, modifier = Modifier.fillMaxWidth(),
+            colors = ButtonDefaults.buttonColors(containerColor = Gold)) {
+            Text(if (generationBusy) "SUBMITTING AI REQUEST..." else "SUBMIT AI GENERATION REQUEST", color = Black)
+        }
+        if (generationNotice.isNotBlank()) Text(generationNotice, color = Gold, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
         Spacer(Modifier.height(10.dp))
-        Text("Drafts is device par offline save hote hain. Cloud sync aur real AI generation secure server setup ke baad enable honge.",
+        Text("AI requests are securely recorded. Actual media generation will start after an AI provider and server API key are configured.",
             color = Color.Gray, fontSize = 11.sp)
     }
 }
@@ -624,6 +643,58 @@ private fun uploadMediaToSupabase(context: Context, uri: Uri, onResult: (Boolean
                 android.os.Handler(android.os.Looper.getMainLooper()).post { onResult(code in 200..299, response) }
             } catch (e: Exception) {
                 android.os.Handler(android.os.Looper.getMainLooper()).post { onResult(false, e.localizedMessage ?: "Upload error") }
+            } finally { connection?.disconnect() }
+        }.start()
+    }.addOnFailureListener { onResult(false, it.localizedMessage ?: "Firebase token error") }
+}
+
+
+private fun submitAiGenerationRequest(
+    context: Context,
+    type: String,
+    prompt: String,
+    quality: String,
+    onResult: (Boolean, String) -> Unit
+) {
+    val user = FirebaseAuth.getInstance().currentUser
+    if (user == null) { onResult(false, "Login required"); return }
+    user.getIdToken(true).addOnSuccessListener { tokenResult ->
+        val token = tokenResult.token
+        if (token.isNullOrBlank()) { onResult(false, "Firebase token missing"); return@addOnSuccessListener }
+        Thread {
+            var connection: HttpURLConnection? = null
+            try {
+                val endpoint = "${BuildConfig.SUPABASE_URL}/functions/v1/ai-generate"
+                connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
+                    requestMethod = "POST"
+                    connectTimeout = 20000
+                    readTimeout = 30000
+                    doOutput = true
+                    setRequestProperty("apikey", BuildConfig.SUPABASE_PUBLISHABLE_KEY)
+                    setRequestProperty("Authorization", "Bearer $token")
+                    setRequestProperty("Content-Type", "application/json")
+                }
+                val payload = JSONObject().apply {
+                    put("type", type)
+                    put("prompt", prompt.trim())
+                    put("quality", quality)
+                    put("language", "Hindi")
+                }.toString()
+                OutputStreamWriter(connection.outputStream, Charsets.UTF_8).use { it.write(payload) }
+                val code = connection.responseCode
+                val raw = (if (code in 200..299) connection.inputStream else connection.errorStream)
+                    ?.bufferedReader()?.use { it.readText() }.orEmpty()
+                val data = try { JSONObject(raw) } catch (_: Exception) { JSONObject() }
+                val message = data.optString("message").ifBlank {
+                    data.optString("detail").ifBlank { data.optString("error").ifBlank { "HTTP $code" } }
+                }
+                val success = code == 202
+                val display = if (success) "Request saved: ${data.optString("status")}. $message" else "AI request failed: $message"
+                android.os.Handler(android.os.Looper.getMainLooper()).post { onResult(success, display) }
+            } catch (e: Exception) {
+                android.os.Handler(android.os.Looper.getMainLooper()).post {
+                    onResult(false, e.localizedMessage ?: "Network error")
+                }
             } finally { connection?.disconnect() }
         }.start()
     }.addOnFailureListener { onResult(false, it.localizedMessage ?: "Firebase token error") }
