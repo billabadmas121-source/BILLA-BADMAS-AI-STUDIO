@@ -25,6 +25,10 @@ Open in Android Studio, sync Gradle, then run on an Android 8.0+ device/emulator
 - Firebase Android SDK dependencies and google-services.json are configured; email/password sign-in UI and runtime authentication still need implementation and Firebase Console provider enablement. Do not commit service-account credentials.
 - Supabase project, RLS-protected schema, private media bucket, URL and publishable key are provisioned; Android authentication/session handling and actual project/media API calls still need to be connected.
 - AI generation requires a secured provider server and configured provider credentials; no provider secrets have been supplied.
-- Local project drafts persist on-device for offline use. Full offline editor/export pipeline, AI provider server and credentials, payments, signed release APK, production monitoring and human support workflow remain pending.
+- Local project drafts persist on-device for offline use.
+- Script Writer includes a clearly labeled offline template-based script builder (not cloud AI).
+- AI Voice includes a preview using the Android device's installed Text-to-Speech engine; offline voice availability depends on installed voice data.
+- Paid AI providers are disabled in the deployed `ai-generate` function. Video/photo cloud generation remains paused until a compatible free/on-device model is integrated.
+- Full offline video editor/export pipeline, model integration, payments, signed release APK, production monitoring and human support workflow remain pending.
 
 This repository currently builds a test APK. It is not yet a finished production AI generation app.
