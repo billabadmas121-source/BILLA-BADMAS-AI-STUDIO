@@ -138,6 +138,7 @@ Deno.serve(async (req: Request) => {
   if (!prompt || prompt.length > 3000) return json(400, { error: "prompt_must_be_1_to_3000_characters" });
   if (!["720p", "1080p", "4K"].includes(quality)) return json(400, { error: "invalid_quality" });
   if (!["Hindi", "Hinglish", "English", "Bhojpuri", "Urdu"].includes(language)) return json(400, { error: "invalid_language" });
+  if (type === "AI Video" && quality === "4K") return json(400, { error: "selected_video_model_supports_up_to_1080p", message: "This video model currently supports up to 1080p. 4K video is not enabled." });
   if (type === "AI Video" && (duration < 2 || duration > 10)) return json(400, { error: "video_duration_must_be_2_to_10_seconds" });
   if (type === "AI Voice" && prompt.length > 2500) return json(400, { error: "voice_text_limit_2500_characters" });
 
