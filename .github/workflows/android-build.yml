@@ -3,6 +3,8 @@ on:
   push:
     branches: [ main ]
   workflow_dispatch:
+permissions:
+  contents: write
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -21,3 +23,11 @@ jobs:
         with:
           name: billa-badmas-debug-apk
           path: app/build/outputs/apk/debug/*.apk
+
+      - name: Publish APK release for in-app updater
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: app-v${{ github.run_number }}
+          name: BILLA BADMAS AI STUDIO v${{ github.run_number }}
+          generate_release_notes: true
+          files: app/build/outputs/apk/debug/*.apk
