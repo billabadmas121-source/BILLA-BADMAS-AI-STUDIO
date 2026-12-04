@@ -147,7 +147,13 @@ fun StudioApp() {
                             }
                         }
                     }
-                    "Media" -> MediaScreen { uri, done ->\n                        uploadMediaToSupabase(context, uri) { success, detail -> done(success, detail) }\n                    }\n                    "Support" -> SupportScreen { subject, message, done ->\n                        submitSupportTicket(subject, message) { success, detail -> done(success, detail) }\n                    }\n                    else -> ProfileScreen(language, projects.size, signedInEmail) {
+                    "Media" -> MediaScreen { uri, done ->
+                        uploadMediaToSupabase(context, uri) { success, detail -> done(success, detail) }
+                    }
+                    "Support" -> SupportScreen { subject, message, done ->
+                        submitSupportTicket(subject, message) { success, detail -> done(success, detail) }
+                    }
+                    else -> ProfileScreen(language, projects.size, signedInEmail) {
                         auth.signOut()
                         signedInEmail = ""
                     }
