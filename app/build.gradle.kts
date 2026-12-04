@@ -11,7 +11,9 @@ android {
         minSdk = 26
         targetSdk = 35
         versionCode = 1
-        versionName = "0.1.0"
+        versionName = "0.2.0"
+        buildConfigField("String", "SUPABASE_URL", "\"https://orcldhcuitwdpypgcjga.supabase.co\"")
+        buildConfigField("String", "SUPABASE_PUBLISHABLE_KEY", "\"sb_publishable_639cZggQIvkKJvVxA_2gWg_LIENvR8V\"")
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -20,7 +22,7 @@ android {
     kotlinOptions {
         jvmTarget = "17"
     }
-    buildFeatures { compose = true }
+    buildFeatures { compose = true; buildConfig = true }
 }
 dependencies {
     implementation(platform("androidx.compose:compose-bom:2024.12.01"))
