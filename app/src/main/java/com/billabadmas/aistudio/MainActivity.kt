@@ -4,6 +4,10 @@ import android.os.Bundle
 import android.content.Context
 import androidx.compose.ui.platform.LocalContext
 import org.json.JSONArray
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+import java.io.OutputStreamWriter
 import com.google.firebase.auth.FirebaseAuth
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -106,8 +110,14 @@ fun StudioApp() {
                             projects.forEach { array.put(it) }
                             context.getSharedPreferences("billa_studio", Context.MODE_PRIVATE)
                                 .edit().putString("projects", array.toString()).apply()
+                            val savedPrompt = prompt
+                            val savedType = type
+                            val savedQuality = quality
                             prompt = ""
-                            notice = "Draft Projects mein save ho gaya."
+                            notice = "Device par save ho gaya. Cloud backup ho raha hai..."
+                            syncDraftToSupabase(context, savedType, savedPrompt, savedQuality) { success, detail ->
+                                notice = if (success) "Device + Supabase cloud par draft save ho gaya." else "Device par save ho gaya; cloud backup pending: $detail"
+                            }
                         }
                     }
                     "Projects" -> ProjectsScreen(projects)
@@ -287,5 +297,70 @@ private fun AuthScreen(
             Text(if (isSignUp) "Already have an account? Sign in" else "New here? Create account", color = Gold)
         }
         Text("Email/password provider must be enabled in Firebase Console.", color = Color.Gray, fontSize = 11.sp)
+    }
+}
+
+
+private fun syncDraftToSupabase(
+    context: Context,
+    projectType: String,
+    prompt: String,
+    quality: String,
+    onResult: (Boolean, String) -> Unit
+) {
+    val user = FirebaseAuth.getInstance().currentUser
+    if (user == null) {
+        onResult(false, "Login required")
+        return
+    }
+    user.getIdToken(true).addOnSuccessListener { tokenResult ->
+        val token = tokenResult.token
+        if (token.isNullOrBlank()) {
+            onResult(false, "Firebase token missing")
+            return@addOnSuccessListener
+        }
+        Thread {
+            var connection: HttpURLConnection? = null
+            try {
+                val url = URL("${BuildConfig.SUPABASE_URL}/rest/v1/firebase_projects")
+                connection = (url.openConnection() as HttpURLConnection).apply {
+                    requestMethod = "POST"
+                    connectTimeout = 15000
+                    readTimeout = 15000
+                    doOutput = true
+                    setRequestProperty("apikey", BuildConfig.SUPABASE_PUBLISHABLE_KEY)
+                    setRequestProperty("Authorization", "Bearer $token")
+                    setRequestProperty("Content-Type", "application/json")
+                    setRequestProperty("Prefer", "return=minimal")
+                }
+                val body = JSONObject().apply {
+                    put("user_uid", user.uid)
+                    put("title", prompt.take(120))
+                    put("project_type", projectType)
+                    put("status", "draft")
+                    put("settings", JSONObject().put("prompt", prompt).put("quality", quality))
+                }.toString()
+                OutputStreamWriter(connection.outputStream, Charsets.UTF_8).use { it.write(body) }
+                val code = connection.responseCode
+                if (code in 200..299) {
+                    android.os.Handler(android.os.Looper.getMainLooper()).post {
+                        onResult(true, "Synced")
+                    }
+                } else {
+                    val errorText = connection.errorStream?.bufferedReader()?.use { it.readText() }.orEmpty()
+                    android.os.Handler(android.os.Looper.getMainLooper()).post {
+                        onResult(false, "HTTP $code ${errorText.take(160)}")
+                    }
+                }
+            } catch (e: Exception) {
+                android.os.Handler(android.os.Looper.getMainLooper()).post {
+                    onResult(false, e.localizedMessage ?: "Network error")
+                }
+            } finally {
+                connection?.disconnect()
+            }
+        }.start()
+    }.addOnFailureListener { error ->
+        onResult(false, error.localizedMessage ?: "Firebase token error")
     }
 }
