@@ -248,6 +248,7 @@ private fun HomeScreen(tools: List<String>, onCreate: (String) -> Unit) {
 @Composable
 private fun CreateScreen(prompt: String, onPrompt: (String) -> Unit, type: String, onType: (String) -> Unit,
                          quality: String, onQuality: (String) -> Unit, notice: String, generationNotice: String, generationBusy: Boolean, generationId: String, generationResultUrl: String, onSave: () -> Unit, onGenerate: () -> Unit, onCheckStatus: () -> Unit) {
+    val context = LocalContext.current
     Column(Modifier.fillMaxSize().padding(horizontal = 18.dp)) {
         Text("CREATE YOUR CONTENT", color = Gold, fontWeight = FontWeight.Bold, fontSize = 18.sp)
         Text("Apna idea likhein aur project draft banayein.", color = Color.LightGray, fontSize = 12.sp)
