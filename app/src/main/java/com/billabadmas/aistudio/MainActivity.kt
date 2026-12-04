@@ -1087,7 +1087,7 @@ private fun submitAiGenerationRequest(
                     data.optString("detail").ifBlank { data.optString("error").ifBlank { "HTTP $code" } }
                 }
                 val success = code == 202
-                val display = if (success) "AI request queued: ${data.optString("status")}. $message" else "AI request failed: $message"
+                val display = if (success) "FREE AGNES AI VIDEO (720p) queued: ${data.optString("status")}. $message" else "AI request failed: $message"
                 val id = data.optString("id")
                 android.os.Handler(android.os.Looper.getMainLooper()).post { onResult(success, id, display) }
             } catch (e: Exception) {
@@ -1131,9 +1131,9 @@ private fun checkAiGenerationStatus(
                 val status = data.optString("status", "failed")
                 val url = data.optString("result_url").takeIf { it.startsWith("https://") }
                 val detail = when (status) {
-                    "completed" -> "AI generation complete. File private cloud storage mein save ho gayi."
-                    "processing" -> "AI generation processing mein hai. Thodi der baad check karein."
-                    "queued" -> "AI request queue mein hai. Queue position: ${data.opt("queue_position") ?: "waiting"}"
+                    "completed" -> "Agnes AI video ready. OPEN / DOWNLOAD RESULT se MP4 kholein."
+                    "processing" -> "Agnes AI video processing mein hai. Kuch der baad dobara check karein."
+                    "queued" -> "Free Agnes AI queue mein hai. Queue busy ho sakti hai; kuch der baad check karein."
                     else -> data.optString("message").ifBlank { data.optString("error").ifBlank { "HTTP $code" } }
                 }
                 android.os.Handler(android.os.Looper.getMainLooper()).post { onResult(status, url, detail) }
