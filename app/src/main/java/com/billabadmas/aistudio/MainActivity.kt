@@ -6,6 +6,17 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import android.content.Context
 import android.content.Intent
+import android.content.ContentValues
+import android.os.Environment
+import android.provider.MediaStore
+import java.io.File
+import androidx.media3.common.MediaItem
+import androidx.media3.transformer.Composition
+import androidx.media3.transformer.EditedMediaItem
+import androidx.media3.transformer.EditedMediaItemSequence
+import androidx.media3.transformer.ExportException
+import androidx.media3.transformer.ExportResult
+import androidx.media3.transformer.Transformer
 import android.speech.tts.TextToSpeech
 import java.util.Locale
 import androidx.compose.ui.platform.LocalContext
@@ -330,6 +341,13 @@ private fun CreateScreen(prompt: String, onPrompt: (String) -> Unit, type: Strin
     var offlineScript by remember { mutableStateOf("") }
     var voiceNotice by remember { mutableStateOf("") }
     var ttsReady by remember { mutableStateOf(false) }
+    var slideshowUris by remember { mutableStateOf<List<Uri>>(emptyList()) }
+    var exportBusy by remember { mutableStateOf(false) }
+    var exportNotice by remember { mutableStateOf("") }
+    val slideshowPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetMultipleContents()) { uris ->
+        slideshowUris = uris
+        exportNotice = if (uris.isEmpty()) "No photos selected." else uris.size.toString() + " photos selected."
+    }
     val localTts = remember {
         TextToSpeech(context) { status ->
             ttsReady = status == TextToSpeech.SUCCESS
@@ -409,7 +427,7 @@ private fun CreateScreen(prompt: String, onPrompt: (String) -> Unit, type: Strin
         if (type == "एआई वीडियो") {
             Spacer(Modifier.height(10.dp))
             Text("OFFLINE VIDEO STORYBOARD", color = Gold, fontWeight = FontWeight.Bold, fontSize = 12.sp)
-            Text("Prompt se 7-scene script, narration aur editing cues banayein. Yeh planning tool hai; MP4 render/export abhi available nahi hai.",
+            Text("Prompt se 7-scene script, narration aur editing cues banayein. Yeh planning tool ke saath photo slideshow MP4 export bhi deta hai; AI moving scenes alag feature hain.",
                 color = Color.LightGray, fontSize = 11.sp)
             Button(
                 onClick = { offlineScript = buildOfflineScript(prompt) },
@@ -423,6 +441,23 @@ private fun CreateScreen(prompt: String, onPrompt: (String) -> Unit, type: Strin
                     Text(offlineScript, color = Color.White, modifier = Modifier.padding(14.dp), fontSize = 13.sp)
                 }
             }
+        }
+        if (type == "एआई वीडियो") {
+            Spacer(Modifier.height(12.dp))
+            Text("PHOTO SLIDESHOW TO MP4", color = Gold, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+            Text("Gallery se 2 ya zyada photos chunein. Har photo 3 second rahegi. Export phone par offline hoga.", color = Color.LightGray, fontSize = 11.sp)
+            OutlinedButton(onClick = { slideshowPicker.launch("image/*") }, enabled = !exportBusy, modifier = Modifier.fillMaxWidth()) {
+                Text("PHOTOS CHUNEIN (" + slideshowUris.size + ")", color = Gold)
+            }
+            Button(onClick = {
+                exportBusy = true
+                exportNotice = "MP4 render ho raha hai. App ko khula rakhein..."
+                exportPhotoSlideshow(context, slideshowUris) { _, detail -> exportBusy = false; exportNotice = detail }
+            }, enabled = !exportBusy && slideshowUris.size >= 2, modifier = Modifier.fillMaxWidth(),
+                colors = ButtonDefaults.buttonColors(containerColor = Red)) {
+                Text(if (exportBusy) "MP4 EXPORT HO RAHA HAI..." else "OFFLINE MP4 EXPORT", color = Color.White)
+            }
+            if (exportNotice.isNotBlank()) Text(exportNotice, color = Gold, fontSize = 11.sp)
         }
         if (type == "एआई आवाज़") {
             var voiceLanguage by remember { mutableStateOf("Hindi") }
@@ -1009,4 +1044,50 @@ private fun checkAiGenerationStatus(
             } finally { connection?.disconnect() }
         }.start()
     }.addOnFailureListener { onResult("failed", null, it.localizedMessage ?: "Firebase token error") }
+}
+
+private fun exportPhotoSlideshow(context: Context, photos: List<Uri>, onResult: (Boolean, String) -> Unit) {
+    try {
+        val output = File(context.cacheDir, "billa-slideshow-" + System.currentTimeMillis() + ".mp4")
+        val items = photos.map { uri ->
+            val media = MediaItem.Builder().setUri(uri).setImageDurationMs(3000).build()
+            EditedMediaItem.Builder(media).build()
+        }
+        val sequence = EditedMediaItemSequence.Builder(items).build()
+        val composition = Composition.Builder(sequence).build()
+        val transformer = Transformer.Builder(context).addListener(object : Transformer.Listener {
+            override fun onCompleted(composition: Composition, exportResult: ExportResult) {
+                Thread {
+                    try {
+                        if (android.os.Build.VERSION.SDK_INT >= 29) {
+                            val values = ContentValues().apply {
+                                put(MediaStore.Video.Media.DISPLAY_NAME, "BillaBadmas_Slideshow_" + System.currentTimeMillis() + ".mp4")
+                                put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")
+                                put(MediaStore.Video.Media.RELATIVE_PATH, Environment.DIRECTORY_MOVIES + "/BillaBadmas")
+                                put(MediaStore.Video.Media.IS_PENDING, 1)
+                            }
+                            val uri = context.contentResolver.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values)
+                                ?: throw IllegalStateException("Gallery file create nahi hui")
+                            context.contentResolver.openOutputStream(uri)?.use { stream -> output.inputStream().use { it.copyTo(stream) } }
+                                ?: throw IllegalStateException("Gallery stream nahi khula")
+                            context.contentResolver.update(uri, ContentValues().apply { put(MediaStore.Video.Media.IS_PENDING, 0) }, null, null)
+                        } else {
+                            val folder = context.getExternalFilesDir(Environment.DIRECTORY_MOVIES) ?: throw IllegalStateException("Movies folder unavailable")
+                            output.copyTo(File(folder, output.name), overwrite = true)
+                        }
+                        output.delete()
+                        android.os.Handler(android.os.Looper.getMainLooper()).post { onResult(true, "MP4 ready. Gallery ke Movies/BillaBadmas folder mein check karein.") }
+                    } catch (e: Exception) {
+                        android.os.Handler(android.os.Looper.getMainLooper()).post { onResult(false, "MP4 save error: " + (e.localizedMessage ?: "unknown")) }
+                    }
+                }.start()
+            }
+            override fun onError(composition: Composition, exportResult: ExportResult, exportException: ExportException) {
+                android.os.Handler(android.os.Looper.getMainLooper()).post { onResult(false, "MP4 export failed: " + (exportException.localizedMessage ?: "unsupported format")) }
+            }
+        }).build()
+        transformer.start(composition, output.absolutePath)
+    } catch (e: Exception) {
+        onResult(false, "Export start failed: " + (e.localizedMessage ?: "unknown error"))
+    }
 }
