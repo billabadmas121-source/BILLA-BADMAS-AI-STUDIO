@@ -296,7 +296,7 @@ private fun CreateScreen(prompt: String, onPrompt: (String) -> Unit, type: Strin
             }
         }
         Spacer(Modifier.height(10.dp))
-        Text("AI output is processed by the configured provider and copied to your private cloud media storage.",
+        Text("₹0 FREE MODE: Paid AI APIs are disabled. AI generation will remain paused until a genuinely free/on-device model is connected.",
             color = Color.Gray, fontSize = 11.sp)
     }
 }
