@@ -405,7 +405,7 @@ private fun CreateScreen(prompt: String, onPrompt: (String) -> Unit, type: Strin
                 requestEpisodeStoryIdeas(context, prompt, episodeGenre, episodeVoiceLanguage) { ideas, detail ->
                     storyBusy = false; storyIdeas = ideas; storyNotice = detail; selectedStory = ""
                 }
-            }, enabled = prompt.trim().split(Regex("\\s+")).filter { it.isNotBlank() }.size >= 2 && !storyBusy,
+            }, enabled = prompt.trim().split(Regex("\\s+")).filter { it.isNotBlank() }.size in 5..6 && !storyBusy,
                 modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Gold)) {
                 Text(if (storyBusy) "AI SUGGESTIONS..." else "AI SE 3 STORY SUGGESTIONS", color = Black)
             }
