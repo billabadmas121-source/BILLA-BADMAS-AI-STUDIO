@@ -406,6 +406,24 @@ private fun CreateScreen(prompt: String, onPrompt: (String) -> Unit, type: Strin
             }
             Text("Offline template-based script builder. It works without an AI API; it is not cloud AI.", color = Color.LightGray, fontSize = 11.sp)
         }
+        if (type == "एआई वीडियो") {
+            Spacer(Modifier.height(10.dp))
+            Text("OFFLINE VIDEO STORYBOARD", color = Gold, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+            Text("Prompt se 7-scene script, narration aur editing cues banayein. Yeh planning tool hai; MP4 render/export abhi available nahi hai.",
+                color = Color.LightGray, fontSize = 11.sp)
+            Button(
+                onClick = { offlineScript = buildOfflineScript(prompt) },
+                enabled = prompt.isNotBlank(),
+                modifier = Modifier.fillMaxWidth(),
+                colors = ButtonDefaults.buttonColors(containerColor = Red)
+            ) { Text("BUILD 7-SCENE VIDEO PLAN", color = Color.White) }
+            if (offlineScript.isNotBlank()) {
+                Spacer(Modifier.height(8.dp))
+                Surface(color = Panel, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
+                    Text(offlineScript, color = Color.White, modifier = Modifier.padding(14.dp), fontSize = 13.sp)
+                }
+            }
+        }
         if (type == "एआई आवाज़") {
             var voiceLanguage by remember { mutableStateOf("Hindi") }
             var voiceMenu by remember { mutableStateOf(false) }
