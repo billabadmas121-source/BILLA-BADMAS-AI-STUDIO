@@ -66,6 +66,18 @@ fun StudioApp() {
     var authError by remember { mutableStateOf("") }
     var cloudBusy by remember { mutableStateOf(false) }
     var cloudNotice by remember { mutableStateOf("") }
+    var updateNotice by remember { mutableStateOf("App update check ho raha hai...") }
+    var updateUrl by remember { mutableStateOf("") }
+    var updateNotes by remember { mutableStateOf("") }
+    var updateAvailable by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        checkForAppUpdate(context) { available, url, notes, message ->
+            updateAvailable = available
+            updateUrl = url
+            updateNotes = notes
+            updateNotice = message
+        }
+    }
     val projects = remember {
         mutableStateListOf<String>().apply {
             val stored = context.getSharedPreferences("billa_studio", Context.MODE_PRIVATE)
@@ -113,7 +125,14 @@ fun StudioApp() {
             Column(Modifier.fillMaxSize().background(Black).padding(inset)) {
                 Header(language) { language = it }
                 when (tab) {
-                    "Home" -> HomeScreen(tools) { type = it; tab = "Create" }
+                    "Home" -> Column(Modifier.fillMaxSize()) {
+                        AppUpdatePanel(updateAvailable, updateNotice, updateNotes) {
+                            if (updateUrl.isNotBlank()) runCatching {
+                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(updateUrl)))
+                            }.onFailure { updateNotice = "Update link open nahi hua." }
+                        }
+                        HomeScreen(tools) { type = it; tab = "Create" }
+                    }
                     "Create" -> CreateScreen(prompt, { prompt = it }, type, { type = it }, quality, { quality = it }, notice, generationNotice, generationBusy, generationId, generationResultUrl, {
                         if (prompt.isBlank()) notice = "Pehle apna idea likhiye."
                         else {
@@ -196,6 +215,64 @@ fun StudioApp() {
 }
 
 @Composable
+
+@Composable
+private fun AppUpdatePanel(available: Boolean, notice: String, notes: String, onUpdate: () -> Unit) {
+    Surface(color = Panel, shape = RoundedCornerShape(12.dp),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 6.dp)) {
+        Column(Modifier.padding(12.dp)) {
+            Text(if (available) "NEW APP UPDATE AVAILABLE" else "AUTO-UPDATE CHECK",
+                color = Gold, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+            Text(notice, color = Color.LightGray, fontSize = 11.sp)
+            if (available) {
+                if (notes.isNotBlank()) Text(notes, color = Color.White, fontSize = 11.sp)
+                Spacer(Modifier.height(6.dp))
+                Button(onClick = onUpdate, colors = ButtonDefaults.buttonColors(containerColor = Red)) {
+                    Text("DOWNLOAD UPDATE", color = Color.White)
+                }
+            }
+        }
+    }
+}
+
+private fun checkForAppUpdate(context: Context, onResult: (Boolean, String, String, String) -> Unit) {
+    Thread {
+        var connection: HttpURLConnection? = null
+        try {
+            val endpoint = "${BuildConfig.SUPABASE_URL}/rest/v1/app_updates?select=version_code,version_name,apk_url,release_notes&is_active=eq.true&order=version_code.desc&limit=1"
+            connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = 12000
+                readTimeout = 12000
+                setRequestProperty("apikey", BuildConfig.SUPABASE_PUBLISHABLE_KEY)
+                setRequestProperty("Accept", "application/json")
+            }
+            if (connection.responseCode !in 200..299) throw IllegalStateException("Update check failed")
+            val rows = JSONArray(connection.inputStream.bufferedReader().use { it.readText() })
+            val currentCode = runCatching { context.packageManager.getPackageInfo(context.packageName, 0).longVersionCode.toInt() }.getOrDefault(1)
+            if (rows.length() == 0) {
+                android.os.Handler(android.os.Looper.getMainLooper()).post {
+                    onResult(false, "", "", "Update checker active hai; abhi naya release publish nahi hua.")
+                }
+            } else {
+                val row = rows.getJSONObject(0)
+                val latest = row.optInt("version_code", 0)
+                val name = row.optString("version_name", "")
+                val apk = row.optString("apk_url", "")
+                val notes = row.optString("release_notes", "")
+                val available = latest > currentCode && apk.startsWith("https://")
+                android.os.Handler(android.os.Looper.getMainLooper()).post {
+                    onResult(available, apk, notes, if (available) "Version $name available hai." else "Aap latest published version par hain.")
+                }
+            }
+        } catch (_: Exception) {
+            android.os.Handler(android.os.Looper.getMainLooper()).post {
+                onResult(false, "", "", "Update check abhi nahi ho saka. Internet milne par dobara try karein.")
+            }
+        } finally { connection?.disconnect() }
+    }.start()
+}
+
 private fun Header(language: String, onLanguage: (String) -> Unit) {
     var expanded by remember { mutableStateOf(false) }
     Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 13.dp),
