@@ -347,7 +347,7 @@ private fun CreateScreen(prompt: String, onPrompt: (String) -> Unit, type: Strin
         Spacer(Modifier.height(12.dp))
         Text("कंटेंट का प्रकार", color = Gold, fontSize = 12.sp, fontWeight = FontWeight.Bold)
         Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-            listOf("एआई वीडियो", "एआई फोटो", "एआई आवाज़").forEach {
+            listOf("एआई वीडियो", "एआई फोटो", "एआई आवाज़", "Script Writer").forEach {
                 FilterChip(selected = type == it, onClick = { onType(it) }, label = { Text(it, fontSize = 11.sp) })
             }
         }
@@ -370,12 +370,14 @@ private fun CreateScreen(prompt: String, onPrompt: (String) -> Unit, type: Strin
         }
         if (notice.isNotBlank()) Text(notice, color = Gold, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
         Spacer(Modifier.height(8.dp))
-        Button(onClick = onGenerate, enabled = !generationBusy, modifier = Modifier.fillMaxWidth(),
-            colors = ButtonDefaults.buttonColors(containerColor = Gold)) {
-            Text(if (generationBusy) "SUBMITTING AI REQUEST..." else "SUBMIT AI GENERATION REQUEST", color = Black)
+        if (type != "Script Writer") {
+            Button(onClick = onGenerate, enabled = !generationBusy, modifier = Modifier.fillMaxWidth(),
+                colors = ButtonDefaults.buttonColors(containerColor = Gold)) {
+                Text(if (generationBusy) "SUBMITTING AI REQUEST..." else "SUBMIT AI GENERATION REQUEST", color = Black)
+            }
+            if (generationNotice.isNotBlank()) Text(generationNotice, color = Gold, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
         }
-        if (generationNotice.isNotBlank()) Text(generationNotice, color = Gold, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
-        if (generationId.isNotBlank()) {
+        if (generationId.isNotBlank() && type != "Script Writer") {
             Spacer(Modifier.height(8.dp))
             OutlinedButton(onClick = onCheckStatus, enabled = !generationBusy, modifier = Modifier.fillMaxWidth()) {
                 Text(if (generationBusy) "CHECKING..." else "CHECK GENERATION STATUS", color = Gold)
@@ -395,7 +397,7 @@ private fun CreateScreen(prompt: String, onPrompt: (String) -> Unit, type: Strin
                 enabled = prompt.isNotBlank(),
                 modifier = Modifier.fillMaxWidth(),
                 colors = ButtonDefaults.buttonColors(containerColor = Gold)
-            ) { Text("BUILD OFFLINE SCRIPT", color = Black) }
+            ) { Text("पूरी स्क्रिप्ट तैयार करें", color = Black) }
             if (offlineScript.isNotBlank()) {
                 Spacer(Modifier.height(8.dp))
                 Surface(color = Panel, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
