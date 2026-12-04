@@ -92,9 +92,9 @@ fun StudioApp() {
             )
         } else Scaffold(containerColor = Black, bottomBar = {
             NavigationBar(containerColor = Panel) {
-                listOf("Home", "Create", "Projects", "Profile").forEach { item ->
+                listOf("Home", "Create", "Projects", "Support", "Profile").forEach { item ->
                     NavigationBarItem(selected = tab == item, onClick = { tab = item },
-                        icon = { Text(when(item) { "Home" -> "⌂"; "Create" -> "✦"; "Projects" -> "▣"; else -> "●" }) },
+                        icon = { Text(when(item) { "Home" -> "⌂"; "Create" -> "✦"; "Projects" -> "▣"; "Support" -> "?"; else -> "●" }) },
                         label = { Text(item) },
                         colors = NavigationBarItemDefaults.colors(selectedIconColor = Gold, selectedTextColor = Gold, indicatorColor = Red.copy(alpha = .2f)))
                 }
@@ -144,7 +144,7 @@ fun StudioApp() {
                             }
                         }
                     }
-                    else -> ProfileScreen(language, projects.size, signedInEmail) {
+                    "Support" -> SupportScreen { subject, message, done ->\n                        submitSupportTicket(subject, message) { success, detail -> done(success, detail) }\n                    }\n                    else -> ProfileScreen(language, projects.size, signedInEmail) {
                         auth.signOut()
                         signedInEmail = ""
                     }
@@ -453,4 +453,75 @@ private fun restoreDraftsFromSupabase(onResult: (Boolean, Int, String) -> Unit) 
     }.addOnFailureListener { error ->
         onResult(false, 0, error.localizedMessage ?: "Firebase token error")
     }
+}
+
+
+@Composable
+private fun SupportScreen(onSubmit: (String, String, (Boolean, String) -> Unit) -> Unit) {
+    var subject by remember { mutableStateOf("") }
+    var message by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var notice by remember { mutableStateOf("") }
+    Column(Modifier.fillMaxSize().padding(18.dp)) {
+        Text("CUSTOMER SUPPORT", color = Gold, fontWeight = FontWeight.Bold, fontSize = 19.sp)
+        Text("Apni problem likhein. Support ticket aapke account se save hoga.", color = Color.LightGray, fontSize = 12.sp)
+        Spacer(Modifier.height(16.dp))
+        OutlinedTextField(value = subject, onValueChange = { subject = it }, modifier = Modifier.fillMaxWidth(),
+            label = { Text("Subject") }, singleLine = true)
+        Spacer(Modifier.height(10.dp))
+        OutlinedTextField(value = message, onValueChange = { message = it }, modifier = Modifier.fillMaxWidth().weight(1f),
+            label = { Text("Describe your issue") }, minLines = 5)
+        Spacer(Modifier.height(12.dp))
+        Button(onClick = {
+            busy = true
+            notice = "Ticket submit ho raha hai..."
+            onSubmit(subject.trim(), message.trim()) { success, detail ->
+                busy = false
+                notice = if (success) "Support ticket submit ho gaya. Ticket status: OPEN." else "Ticket submit nahi hua: $detail"
+                if (success) { subject = ""; message = "" }
+            }
+        }, enabled = !busy && subject.trim().length >= 3 && message.trim().length >= 10,
+            modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Red)) {
+            Text(if (busy) "SUBMITTING..." else "SUBMIT SUPPORT TICKET", color = Color.White)
+        }
+        if (notice.isNotBlank()) Text(notice, color = Gold, fontSize = 12.sp, modifier = Modifier.padding(top = 10.dp))
+    }
+}
+
+private fun submitSupportTicket(subject: String, message: String, onResult: (Boolean, String) -> Unit) {
+    val user = FirebaseAuth.getInstance().currentUser
+    if (user == null) { onResult(false, "Login required"); return }
+    if (subject.length < 3 || message.length < 10) { onResult(false, "Subject/message too short"); return }
+    user.getIdToken(true).addOnSuccessListener { tokenResult ->
+        val token = tokenResult.token
+        if (token.isNullOrBlank()) { onResult(false, "Firebase token missing"); return@addOnSuccessListener }
+        Thread {
+            var connection: HttpURLConnection? = null
+            try {
+                val endpoint = "${BuildConfig.SUPABASE_URL}/rest/v1/firebase_support_tickets"
+                connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
+                    requestMethod = "POST"
+                    connectTimeout = 15000
+                    readTimeout = 15000
+                    doOutput = true
+                    setRequestProperty("apikey", BuildConfig.SUPABASE_PUBLISHABLE_KEY)
+                    setRequestProperty("Authorization", "Bearer $token")
+                    setRequestProperty("Content-Type", "application/json")
+                    setRequestProperty("Prefer", "return=minimal")
+                }
+                val body = JSONObject().apply {
+                    put("user_uid", user.uid)
+                    put("subject", subject)
+                    put("message", message)
+                    put("status", "open")
+                }.toString()
+                OutputStreamWriter(connection.outputStream, Charsets.UTF_8).use { it.write(body) }
+                val code = connection.responseCode
+                val detail = if (code in 200..299) "Submitted" else "HTTP $code " + (connection.errorStream?.bufferedReader()?.use { it.readText() }.orEmpty().take(120))
+                android.os.Handler(android.os.Looper.getMainLooper()).post { onResult(code in 200..299, detail) }
+            } catch (e: Exception) {
+                android.os.Handler(android.os.Looper.getMainLooper()).post { onResult(false, e.localizedMessage ?: "Network error") }
+            } finally { connection?.disconnect() }
+        }.start()
+    }.addOnFailureListener { onResult(false, it.localizedMessage ?: "Firebase token error") }
 }
