@@ -1,6 +1,9 @@
 package com.billabadmas.aistudio
 
 import android.os.Bundle
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import android.content.Context
 import androidx.compose.ui.platform.LocalContext
 import org.json.JSONArray
@@ -92,9 +95,9 @@ fun StudioApp() {
             )
         } else Scaffold(containerColor = Black, bottomBar = {
             NavigationBar(containerColor = Panel) {
-                listOf("Home", "Create", "Projects", "Support", "Profile").forEach { item ->
+                listOf("Home", "Create", "Projects", "Media", "Support", "Profile").forEach { item ->
                     NavigationBarItem(selected = tab == item, onClick = { tab = item },
-                        icon = { Text(when(item) { "Home" -> "⌂"; "Create" -> "✦"; "Projects" -> "▣"; "Support" -> "?"; else -> "●" }) },
+                        icon = { Text(when(item) { "Home" -> "⌂"; "Create" -> "✦"; "Projects" -> "▣"; "Media" -> "▤"; "Support" -> "?"; else -> "●" }) },
                         label = { Text(item) },
                         colors = NavigationBarItemDefaults.colors(selectedIconColor = Gold, selectedTextColor = Gold, indicatorColor = Red.copy(alpha = .2f)))
                 }
@@ -144,7 +147,7 @@ fun StudioApp() {
                             }
                         }
                     }
-                    "Support" -> SupportScreen { subject, message, done ->\n                        submitSupportTicket(subject, message) { success, detail -> done(success, detail) }\n                    }\n                    else -> ProfileScreen(language, projects.size, signedInEmail) {
+                    "Media" -> MediaScreen { uri, done ->\n                        uploadMediaToSupabase(context, uri) { success, detail -> done(success, detail) }\n                    }\n                    "Support" -> SupportScreen { subject, message, done ->\n                        submitSupportTicket(subject, message) { success, detail -> done(success, detail) }\n                    }\n                    else -> ProfileScreen(language, projects.size, signedInEmail) {
                         auth.signOut()
                         signedInEmail = ""
                     }
@@ -521,6 +524,100 @@ private fun submitSupportTicket(subject: String, message: String, onResult: (Boo
                 android.os.Handler(android.os.Looper.getMainLooper()).post { onResult(code in 200..299, detail) }
             } catch (e: Exception) {
                 android.os.Handler(android.os.Looper.getMainLooper()).post { onResult(false, e.localizedMessage ?: "Network error") }
+            } finally { connection?.disconnect() }
+        }.start()
+    }.addOnFailureListener { onResult(false, it.localizedMessage ?: "Firebase token error") }
+}
+
+
+@Composable
+private fun MediaScreen(onUpload: (Uri, (Boolean, String) -> Unit) -> Unit) {
+    var busy by remember { mutableStateOf(false) }
+    var notice by remember { mutableStateOf("Images, audio aur videos ko private cloud storage mein upload karein.") }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) {
+            busy = true
+            notice = "File upload ho rahi hai..."
+            onUpload(uri) { success, detail ->
+                busy = false
+                notice = if (success) "Upload successful: $detail" else "Upload failed: $detail"
+            }
+        }
+    }
+    Column(Modifier.fillMaxSize().padding(18.dp)) {
+        Text("MY MEDIA", color = Gold, fontWeight = FontWeight.Bold, fontSize = 19.sp)
+        Text("Private storage • Only your account can access uploaded files.", color = Color.LightGray, fontSize = 12.sp)
+        Spacer(Modifier.height(18.dp))
+        Surface(color = Panel, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(18.dp)) {
+                Text("UPLOAD IMAGE / VIDEO / AUDIO", color = Gold, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(8.dp))
+                Text("Maximum 50 MB per file in this first upload flow.", color = Color.LightGray, fontSize = 12.sp)
+                Spacer(Modifier.height(14.dp))
+                Button(onClick = { picker.launch("*/*") }, enabled = !busy, modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.buttonColors(containerColor = Red)) {
+                    Text(if (busy) "UPLOADING..." else "CHOOSE FILE & UPLOAD", color = Color.White)
+                }
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        Text(notice, color = Gold, fontSize = 12.sp)
+    }
+}
+
+private fun uploadMediaToSupabase(context: Context, uri: Uri, onResult: (Boolean, String) -> Unit) {
+    val user = FirebaseAuth.getInstance().currentUser
+    if (user == null) { onResult(false, "Login required"); return }
+    val mime = context.contentResolver.getType(uri) ?: "application/octet-stream"
+    if (!(mime.startsWith("image/") || mime.startsWith("video/") || mime.startsWith("audio/"))) {
+        onResult(false, "Only image, video and audio files are allowed")
+        return
+    }
+    user.getIdToken(true).addOnSuccessListener { tokenResult ->
+        val token = tokenResult.token
+        if (token.isNullOrBlank()) { onResult(false, "Firebase token missing"); return@addOnSuccessListener }
+        Thread {
+            var connection: HttpURLConnection? = null
+            try {
+                val bytes = context.contentResolver.openInputStream(uri)?.use { input ->
+                    val out = java.io.ByteArrayOutputStream()
+                    val buffer = ByteArray(8192)
+                    var total = 0
+                    while (true) {
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        total += count
+                        if (total > 50 * 1024 * 1024) throw IllegalArgumentException("File exceeds 50 MB limit")
+                        out.write(buffer, 0, count)
+                    }
+                    out.toByteArray()
+                } ?: throw IllegalStateException("Could not read selected file")
+                val extension = when (mime) {
+                    "image/jpeg" -> "jpg"; "image/png" -> "png"; "image/webp" -> "webp"
+                    "video/mp4" -> "mp4"; "audio/mpeg" -> "mp3"; "audio/wav" -> "wav"
+                    else -> mime.substringAfter("/", "bin").replace(Regex("[^A-Za-z0-9]"), "").take(8).ifBlank { "bin" }
+                }
+                val objectName = "${user.uid}/${System.currentTimeMillis()}.$extension"
+                val endpoint = "${BuildConfig.SUPABASE_URL}/storage/v1/object/user-media/" +
+                    java.net.URLEncoder.encode(objectName, "UTF-8").replace("+", "%20").replace("%2F", "/")
+                connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
+                    requestMethod = "POST"
+                    connectTimeout = 20000
+                    readTimeout = 60000
+                    doOutput = true
+                    setFixedLengthStreamingMode(bytes.size)
+                    setRequestProperty("apikey", BuildConfig.SUPABASE_PUBLISHABLE_KEY)
+                    setRequestProperty("Authorization", "Bearer $token")
+                    setRequestProperty("Content-Type", mime)
+                    setRequestProperty("x-upsert", "false")
+                }
+                connection.outputStream.use { it.write(bytes) }
+                val code = connection.responseCode
+                val response = if (code in 200..299) "Private file saved (${bytes.size / 1024} KB)" else
+                    "HTTP $code " + (connection.errorStream?.bufferedReader()?.use { it.readText() }.orEmpty().take(160))
+                android.os.Handler(android.os.Looper.getMainLooper()).post { onResult(code in 200..299, response) }
+            } catch (e: Exception) {
+                android.os.Handler(android.os.Looper.getMainLooper()).post { onResult(false, e.localizedMessage ?: "Upload error") }
             } finally { connection?.disconnect() }
         }.start()
     }.addOnFailureListener { onResult(false, it.localizedMessage ?: "Firebase token error") }
