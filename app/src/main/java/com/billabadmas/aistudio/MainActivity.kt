@@ -86,6 +86,14 @@ fun StudioApp() {
     var signedInEmail by remember { mutableStateOf(auth.currentUser?.email.orEmpty()) }
     var authBusy by remember { mutableStateOf(false) }
     var authError by remember { mutableStateOf("") }
+    DisposableEffect(auth) {
+        val authListener = FirebaseAuth.AuthStateListener { firebaseAuth ->
+            signedInEmail = firebaseAuth.currentUser?.email.orEmpty()
+            if (firebaseAuth.currentUser != null) authBusy = false
+        }
+        auth.addAuthStateListener(authListener)
+        onDispose { auth.removeAuthStateListener(authListener) }
+    }
     var cloudBusy by remember { mutableStateOf(false) }
     var cloudNotice by remember { mutableStateOf("") }
     var updateNotice by remember { mutableStateOf("App update check ho raha hai...") }
@@ -120,18 +128,38 @@ fun StudioApp() {
                     authError = ""
                     auth.signInWithEmailAndPassword(email.trim(), password).addOnCompleteListener { task ->
                         authBusy = false
-                        if (task.isSuccessful) signedInEmail = auth.currentUser?.email.orEmpty()
-                        else authError = task.exception?.localizedMessage ?: "Login failed."
+                        if (task.isSuccessful) {
+                            signedInEmail = auth.currentUser?.email.orEmpty()
+                            authError = ""
+                        } else {
+                            authError = task.exception?.localizedMessage ?: "Login failed. Email/password aur internet check karein."
+                        }
                     }
+                    android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+                        if (authBusy) {
+                            authBusy = false
+                            authError = "Firebase se response nahi mila. Internet check karke dobara try karein; Firebase Console mein Email/Password sign-in enabled hona chahiye."
+                        }
+                    }, 20000L)
                 },
                 onSignUp = { email, password ->
                     authBusy = true
                     authError = ""
                     auth.createUserWithEmailAndPassword(email.trim(), password).addOnCompleteListener { task ->
                         authBusy = false
-                        if (task.isSuccessful) signedInEmail = auth.currentUser?.email.orEmpty()
-                        else authError = task.exception?.localizedMessage ?: "Sign up failed."
+                        if (task.isSuccessful) {
+                            signedInEmail = auth.currentUser?.email.orEmpty()
+                            authError = ""
+                        } else {
+                            authError = task.exception?.localizedMessage ?: "Sign up failed. Internet aur Firebase Email/Password provider check karein."
+                        }
                     }
+                    android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+                        if (authBusy) {
+                            authBusy = false
+                            authError = "Firebase se response nahi mila. Internet check karke dobara try karein; Firebase Console mein Email/Password sign-in enabled hona chahiye."
+                        }
+                    }, 20000L)
                 }
             )
         } else Scaffold(containerColor = Black, bottomBar = {
