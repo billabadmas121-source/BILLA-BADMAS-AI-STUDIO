@@ -283,10 +283,7 @@ private fun checkForAppUpdate(context: Context, onResult: (Boolean, String, Stri
                     break
                 }
             }
-            val currentCode = runCatching {
-                if (Build.VERSION.SDK_INT >= 28) context.packageManager.getPackageInfo(context.packageName, 0).longVersionCode.toInt()
-                else @Suppress("DEPRECATION") context.packageManager.getPackageInfo(context.packageName, 0).versionCode
-            }.getOrDefault(1)
+            val currentCode = runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionCode }.getOrDefault(1)
             val available = latest > currentCode && apk.startsWith("https://")
             val message = when {
                 available -> "Version $tag available hai. Notification se APK download karein."
