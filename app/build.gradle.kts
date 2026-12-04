@@ -11,8 +11,8 @@ android {
         applicationId = "com.billabadmas.aistudio"
         minSdk = 26
         targetSdk = 35
-        versionCode = 2
-        versionName = "0.3.0"
+        versionCode = (System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 2)
+        versionName = "0.3.${System.getenv("GITHUB_RUN_NUMBER") ?: "0"}"
         buildConfigField("String", "SUPABASE_URL", "\"https://orcldhcuitwdpypgcjga.supabase.co\"")
         buildConfigField("String", "SUPABASE_PUBLISHABLE_KEY", "\"sb_publishable_639cZggQIvkKJvVxA_2gWg_LIENvR8V\"")
     }
