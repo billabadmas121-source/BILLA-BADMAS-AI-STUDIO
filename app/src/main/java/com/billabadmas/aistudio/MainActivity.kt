@@ -1,6 +1,12 @@
 package com.billabadmas.aistudio
 
 import android.os.Bundle
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.pm.PackageManager
+import android.Manifest
+import android.os.Build
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -56,6 +62,9 @@ private val Red = Color(0xFFE32636)
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 7301)
+        }
         setContent { StudioApp() }
     }
 }
@@ -252,31 +261,40 @@ private fun checkForAppUpdate(context: Context, onResult: (Boolean, String, Stri
     Thread {
         var connection: HttpURLConnection? = null
         try {
-            val endpoint = "${BuildConfig.SUPABASE_URL}/rest/v1/app_updates?select=version_code,version_name,apk_url,release_notes&is_active=eq.true&order=version_code.desc&limit=1"
+            val endpoint = "https://api.github.com/repos/billabadmas121-source/BILLA-BADMAS-AI-STUDIO/releases/latest"
             connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
                 requestMethod = "GET"
                 connectTimeout = 12000
                 readTimeout = 12000
-                setRequestProperty("apikey", BuildConfig.SUPABASE_PUBLISHABLE_KEY)
-                setRequestProperty("Accept", "application/json")
+                setRequestProperty("Accept", "application/vnd.github+json")
+                setRequestProperty("X-GitHub-Api-Version", "2022-11-28")
             }
-            if (connection.responseCode !in 200..299) throw IllegalStateException("Update check failed")
-            val rows = JSONArray(connection.inputStream.bufferedReader().use { it.readText() })
-            val currentCode = runCatching { context.packageManager.getPackageInfo(context.packageName, 0).longVersionCode.toInt() }.getOrDefault(1)
-            if (rows.length() == 0) {
-                android.os.Handler(android.os.Looper.getMainLooper()).post {
-                    onResult(false, "", "", "Update checker active hai; abhi naya release publish nahi hua.")
+            if (connection.responseCode !in 200..299) throw IllegalStateException("Latest release not available")
+            val release = JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
+            val tag = release.optString("tag_name", "")
+            val latest = Regex("(\\d+)").find(tag)?.groupValues?.get(1)?.toIntOrNull() ?: 0
+            val notes = release.optString("body", "")
+            val assets = release.optJSONArray("assets") ?: JSONArray()
+            var apk = ""
+            for (i in 0 until assets.length()) {
+                val asset = assets.getJSONObject(i)
+                if (asset.optString("name").endsWith(".apk", ignoreCase = true)) {
+                    apk = asset.optString("browser_download_url", "")
+                    break
                 }
-            } else {
-                val row = rows.getJSONObject(0)
-                val latest = row.optInt("version_code", 0)
-                val name = row.optString("version_name", "")
-                val apk = row.optString("apk_url", "")
-                val notes = row.optString("release_notes", "")
-                val available = latest > currentCode && apk.startsWith("https://")
-                android.os.Handler(android.os.Looper.getMainLooper()).post {
-                    onResult(available, apk, notes, if (available) "Version $name available hai." else "Aap latest published version par hain.")
-                }
+            }
+            val currentCode = runCatching {
+                if (Build.VERSION.SDK_INT >= 28) context.packageManager.getPackageInfo(context.packageName, 0).longVersionCode.toInt()
+                else @Suppress("DEPRECATION") context.packageManager.getPackageInfo(context.packageName, 0).versionCode
+            }.getOrDefault(1)
+            val available = latest > currentCode && apk.startsWith("https://")
+            val message = when {
+                available -> "Version $tag available hai. Notification se APK download karein."
+                else -> "Aap latest published version par hain."
+            }
+            if (available) showAppUpdateNotification(context, latest, tag, apk, notes)
+            android.os.Handler(android.os.Looper.getMainLooper()).post {
+                onResult(available, apk, notes, message)
             }
         } catch (_: Exception) {
             android.os.Handler(android.os.Looper.getMainLooper()).post {
@@ -284,6 +302,46 @@ private fun checkForAppUpdate(context: Context, onResult: (Boolean, String, Stri
             }
         } finally { connection?.disconnect() }
     }.start()
+}
+
+private fun showAppUpdateNotification(context: Context, versionCode: Int, versionName: String, apkUrl: String, notes: String) {
+    if (Build.VERSION.SDK_INT >= 33 &&
+        context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
+
+    val channelId = "billa_app_updates"
+    val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+    if (Build.VERSION.SDK_INT >= 26) {
+        manager.createNotificationChannel(NotificationChannel(
+            channelId, "App Updates", NotificationManager.IMPORTANCE_HIGH
+        ).apply { description = "BILLA BADMAS app update alerts" })
+    }
+
+    val preferences = context.getSharedPreferences("billa_studio", Context.MODE_PRIVATE)
+    if (preferences.getInt("last_update_notification", 0) >= versionCode) return
+
+    val intent = Intent(Intent.ACTION_VIEW, Uri.parse(apkUrl)).apply {
+        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
+    val pendingIntent = PendingIntent.getActivity(
+        context, versionCode, intent,
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+    )
+    val notification = if (Build.VERSION.SDK_INT >= 26) {
+        android.app.Notification.Builder(context, channelId)
+    } else {
+        @Suppress("DEPRECATION") android.app.Notification.Builder(context)
+    }.setSmallIcon(android.R.drawable.stat_sys_download_done)
+        .setContentTitle("BILLA BADMAS का नया अपडेट उपलब्ध है")
+        .setContentText("Version $versionName डाउनलोड करने के लिए टैप करें")
+        .setStyle(android.app.Notification.BigTextStyle().bigText(
+            if (notes.isBlank()) "नया अपडेट डाउनलोड करें और इंस्टॉल करें।" else notes.take(220)
+        ))
+        .setContentIntent(pendingIntent)
+        .setAutoCancel(true)
+        .build()
+
+    manager.notify(7302, notification)
+    preferences.edit().putInt("last_update_notification", versionCode).apply()
 }
 
 @Composable
