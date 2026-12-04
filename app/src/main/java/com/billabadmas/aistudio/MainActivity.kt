@@ -41,8 +41,8 @@ private val Gold = Color(0xFFFFC928)
 private val Red = Color(0xFFE32636)
 
 class MainActivity : ComponentActivity() {
-    override fun onबनाएँ(savedInstanceState: Bundle?) {
-        super.onबनाएँ(savedInstanceState)
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreateContent(savedInstanceState)
         setContent { StudioApp() }
     }
 }
@@ -131,9 +131,9 @@ fun StudioApp() {
                                 context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(updateUrl)))
                             }.onFailure { updateNotice = "Update link open nahi hua." }
                         }
-                        होमScreen(tools) { type = it; tab = "बनाएँ" }
+                        HomeScreen(tools) { type = it; tab = "बनाएँ" }
                     }
-                    "बनाएँ" -> बनाएँScreen(prompt, { prompt = it }, type, { type = it }, quality, { quality = it }, notice, generationNotice, generationBusy, generationId, generationResultUrl, {
+                    "बनाएँ" -> CreateScreen(prompt, { prompt = it }, type, { type = it }, quality, { quality = it }, notice, generationNotice, generationBusy, generationId, generationResultUrl, {
                         if (prompt.isBlank()) notice = "Pehle apna idea likhiye."
                         else {
                             projects.add(0, "$type • ${prompt.take(55)} • $quality")
@@ -176,7 +176,7 @@ fun StudioApp() {
                             }
                         }
                     })
-                    "प्रोजेक्ट" -> प्रोजेक्टScreen(projects, cloudBusy, cloudNotice) {
+                    "प्रोजेक्ट" -> ProjectsScreen(projects, cloudBusy, cloudNotice) {
                         cloudBusy = true
                         cloudNotice = "Cloud drafts load ho rahe hain..."
                         restoreDraftsFromSupabase { success, restored, detail ->
@@ -198,13 +198,13 @@ fun StudioApp() {
                             }
                         }
                     }
-                    "मीडिया" -> मीडियाScreen { uri, done ->
+                    "मीडिया" -> MediaScreen { uri, done ->
                         uploadMediaToSupabase(context, uri) { success, detail -> done(success, detail) }
                     }
-                    "सहायता" -> सहायताScreen { subject, message, done ->
-                        submitसहायताTicket(subject, message) { success, detail -> done(success, detail) }
+                    "सहायता" -> SupportScreen { subject, message, done ->
+                        submitSupportTicket(subject, message) { success, detail -> done(success, detail) }
                     }
-                    else -> प्रोफ़ाइलScreen(language, projects.size, signedInEmail) {
+                    else -> ProfileScreen(language, projects.size, signedInEmail) {
                         auth.signOut()
                         signedInEmail = ""
                     }
@@ -213,8 +213,6 @@ fun StudioApp() {
         }
     }
 }
-
-@Composable
 
 @Composable
 private fun AppUpdatePanel(available: Boolean, notice: String, notes: String, onUpdate: () -> Unit) {
@@ -293,14 +291,14 @@ private fun Header(language: String, onLanguage: (String) -> Unit) {
 }
 
 @Composable
-private fun होमScreen(tools: List<String>, onबनाएँ: (String) -> Unit) {
+private fun HomeScreen(tools: List<String>, onCreateContent: (String) -> Unit) {
     Column(Modifier.fillMaxSize().padding(horizontal = 18.dp)) {
         Surface(color = Panel, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(18.dp)) {
                 Text("बॉस की तरह बनाएँ", color = Gold, fontSize = 19.sp, fontWeight = FontWeight.Bold)
                 Text("आपका क्रिएटिव स्टूडियो यहाँ से शुरू होता है।", color = Color.LightGray)
                 Spacer(Modifier.height(12.dp))
-                Button(onClick = { onबनाएँ("एआई वीडियो") }, colors = ButtonDefaults.buttonColors(containerColor = Red)) {
+                Button(onClick = { onCreateContent("एआई वीडियो") }, colors = ButtonDefaults.buttonColors(containerColor = Red)) {
                     Text("बनाना शुरू करें", color = Color.White)
                 }
             }
@@ -312,7 +310,7 @@ private fun होमScreen(tools: List<String>, onबनाएँ: (String) -> 
             verticalArrangement = Arrangement.spacedBy(10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             gridItems(tools) { tool ->
                 Surface(color = Panel, shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.fillMaxWidth().clickable { onबनाएँ(tool) }) {
+                    modifier = Modifier.fillMaxWidth().clickable { onCreateContent(tool) }) {
                     Column(Modifier.padding(15.dp)) {
                         Text("✦", color = Red, fontSize = 22.sp)
                         Text(tool, color = Color.White, fontWeight = FontWeight.SemiBold)
@@ -325,7 +323,7 @@ private fun होमScreen(tools: List<String>, onबनाएँ: (String) -> 
 }
 
 @Composable
-private fun बनाएँScreen(prompt: String, onPrompt: (String) -> Unit, type: String, onType: (String) -> Unit,
+private fun CreateScreen(prompt: String, onPrompt: (String) -> Unit, type: String, onType: (String) -> Unit,
                          quality: String, onQuality: (String) -> Unit, notice: String, generationNotice: String, generationBusy: Boolean, generationId: String, generationResultUrl: String, onSave: () -> Unit, onGenerate: () -> Unit, onCheckStatus: () -> Unit) {
     val context = LocalContext.current
     var offlineScript by remember { mutableStateOf("") }
@@ -429,37 +427,39 @@ private fun बनाएँScreen(prompt: String, onPrompt: (String) -> Unit, ty
 }
 
 private fun buildOfflineScript(idea: String): String {
-    val clean = idea.trim().ifBlank { "Billa Badmas ki ek zabardast kahani" }
-    return """
-        TITLE
-        ${clean.take(90)}
-
-        HOOK (0–3 sec)
-        ${clean.take(180)} — lekin asli twist abhi baaki hai!
-
-        SCENE 1 — SETUP
-        Visual: Main character/location ka cinematic establishing shot.
-        Voiceover: "Aaj ki kahani mein ek aisa mod aane wala hai, jo sab kuch badal dega."
-
-        SCENE 2 — CONFLICT
-        Visual: Problem ya challenge ko close-up aur action shots mein dikhayein.
-        Dialogue: "Mujhe rokna itna aasaan nahi!"
-
-        SCENE 3 — PAYOFF
-        Visual: Hero apni smart planning se challenge ka saamna karta hai.
-        Voiceover: "Himmat, dimaag aur sahi waqt — yahi asli taqat hai."
-
-        ENDING
-        Visual: Strong final pose, logo reveal aur music hit.
-        Dialogue: "BILLA BADMAS — CREATE WITHOUT LIMITS!"
-
-        EDIT NOTES
-        Fast cuts, readable Hindi subtitles, dramatic pauses, royalty-free music only.
-        """.trimIndent()
+    val topic = idea.trim().ifBlank { "Billa Badmas ki ek zabardast kahani" }.take(220)
+    val title = topic.split(Regex("[.!?]")).firstOrNull()?.take(70)?.ifBlank { "एक दमदार कहानी" } ?: "एक दमदार कहानी"
+    val scenes = listOf(
+        Triple("ओपनिंग हुक", "0:00–0:15", "पहले ही शॉट में $topic का सबसे रहस्यमय या रोमांचक पल दिखाएँ। तेज़ क्लोज़-अप, बड़ा सवाल और दमदार साउंड हिट।"),
+        Triple("कहानी की शुरुआत", "0:15–0:45", "मुख्य किरदार और जगह दिखाएँ। दर्शक को समझाएँ कि किरदार क्या चाहता है और उसके लिए यह क्यों ज़रूरी है।"),
+        Triple("समस्या सामने आती है", "0:45–1:15", "एक बड़ी रुकावट या विरोधी सामने आए। कैमरा किरदार के चेहरे, माहौल और प्रतिक्रिया पर कट करे।"),
+        Triple("पहला मुकाबला", "1:15–1:50", "किरदार पहली कोशिश करे। तनाव बढ़े, योजना में कमी दिखे और कहानी में नया मोड़ आए।"),
+        Triple("बड़ा ट्विस्ट", "1:50–2:20", "ऐसी जानकारी सामने आए जो दर्शक की उम्मीद बदल दे। संगीत रोककर एक छोटा dramatic pause दें।"),
+        Triple("क्लाइमैक्स", "2:20–3:00", "किरदार हिम्मत और समझदारी से अंतिम चुनौती का सामना करे। तेज़ कट, wide shot और reaction shot इस्तेमाल करें।"),
+        Triple("दमदार अंत", "3:00–3:20", "कहानी का नतीजा दिखाएँ, आखिरी यादगार संवाद दें और अगले भाग के लिए छोटा suspense छोड़ें।")
+    )
+    return buildString {
+        appendLine("शीर्षक: $title")
+        appendLine("आपका आइडिया: $topic")
+        appendLine("फॉर्मेट: पूरी हिंदी शॉर्ट फिल्म / वीडियो स्क्रिप्ट")
+        appendLine("अनुमानित अवधि: 3 मिनट 20 सेकंड")
+        appendLine("टोन: सिनेमैटिक, भावनात्मक और रोमांचक")
+        appendLine()
+        scenes.forEachIndexed { index, scene ->
+            appendLine("सीन \${index + 1}: \${scene.first} (\${scene.second})")
+            appendLine("विजुअल: \${scene.third}")
+            appendLine("वॉइसओवर: आज की कहानी में $topic — और आगे जो होगा, उसकी किसी ने उम्मीद नहीं की।")
+            appendLine("डायलॉग: मुख्य किरदार बोले — मैं पीछे हटने वालों में से नहीं हूँ। सच सामने लाकर रहूँगा!")
+            appendLine("एडिट: हिंदी सबटाइटल, साफ़ संवाद, सीन के मूड के अनुसार संगीत और ट्रांज़िशन।")
+            appendLine()
+        }
+        appendLine("अंतिम CTA: वीडियो पसंद आए तो BILLA BADMAS AI STUDIO को फॉलो करें।")
+        appendLine("नोट: यह डिवाइस पर बना ऑफलाइन ड्राफ्ट है; इसे अपने किरदारों और असली संवादों से और बेहतर करें।")
+    }
 }
 
 @Composable
-private fun प्रोजेक्टScreen(projects: List<String>, cloudBusy: Boolean, cloudNotice: String, onRestore: () -> Unit) {
+private fun ProjectsScreen(projects: List<String>, cloudBusy: Boolean, cloudNotice: String, onRestore: () -> Unit) {
     Column(Modifier.fillMaxSize().padding(18.dp)) {
         Text("मेरे प्रोजेक्ट", color = Gold, fontWeight = FontWeight.Bold, fontSize = 18.sp)
         Spacer(Modifier.height(12.dp))
@@ -479,7 +479,7 @@ private fun प्रोजेक्टScreen(projects: List<String>, cloudBusy:
 }
 
 @Composable
-private fun प्रोफ़ाइलScreen(language: String, count: Int, email: String, onSignOut: () -> Unit) {
+private fun ProfileScreen(language: String, count: Int, email: String, onSignOut: () -> Unit) {
     Column(Modifier.fillMaxSize().padding(18.dp)) {
         Text("YOUR STUDIO", color = Gold, fontWeight = FontWeight.Bold, fontSize = 18.sp)
         Spacer(Modifier.height(14.dp))
@@ -672,7 +672,7 @@ private fun restoreDraftsFromSupabase(onResult: (Boolean, Int, String) -> Unit) 
 
 
 @Composable
-private fun सहायताScreen(onSubmit: (String, String, (Boolean, String) -> Unit) -> Unit) {
+private fun SupportScreen(onSubmit: (String, String, (Boolean, String) -> Unit) -> Unit) {
     var subject by remember { mutableStateOf("") }
     var message by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
@@ -703,7 +703,7 @@ private fun सहायताScreen(onSubmit: (String, String, (Boolean, String
     }
 }
 
-private fun submitसहायताTicket(subject: String, message: String, onResult: (Boolean, String) -> Unit) {
+private fun submitSupportTicket(subject: String, message: String, onResult: (Boolean, String) -> Unit) {
     val user = FirebaseAuth.getInstance().currentUser
     if (user == null) { onResult(false, "Login required"); return }
     if (subject.length < 3 || message.length < 10) { onResult(false, "विषय/message too short"); return }
@@ -743,7 +743,7 @@ private fun submitसहायताTicket(subject: String, message: String, onR
 
 
 @Composable
-private fun मीडियाScreen(onUpload: (Uri, (Boolean, String) -> Unit) -> Unit) {
+private fun MediaScreen(onUpload: (Uri, (Boolean, String) -> Unit) -> Unit) {
     var busy by remember { mutableStateOf(false) }
     var notice by remember { mutableStateOf("Images, audio aur videos ko private cloud storage mein upload karein.") }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
@@ -862,7 +862,7 @@ private fun submitAiGenerationRequest(
                     setRequestProperty("Content-Type", "application/json")
                 }
                 val payload = JSONObject().apply {
-                    put("type", type)
+                    put("type", when (type) { "एआई वीडियो" -> "AI Video"; "एआई फोटो" -> "AI Photo"; "एआई आवाज़" -> "AI Voice"; else -> type })
                     put("prompt", prompt.trim())
                     put("quality", quality)
                     put("language", "Hindi")
