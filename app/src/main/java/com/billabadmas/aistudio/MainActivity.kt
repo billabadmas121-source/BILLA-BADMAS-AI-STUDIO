@@ -1466,6 +1466,26 @@ private fun requestEpisodeParts(
 }
 
 
+private fun buildOfflineStoryIdeas(idea: String, genre: String, language: String): List<String> {
+    val seed = idea.trim().ifBlank { "ek anokha raaz" }
+    val kind = genre.trim().ifBlank { "Suspense" }
+    val hindi = language.equals("Hindi", true) || language.equals("हिन्दी", true)
+    val hinglish = language.equals("Hinglish", true) || language.equals("हिंग्लिश", true)
+    return if (hindi) listOf(
+        "$seed: ek chhote gaon mein purani haveli ka band kamra har raat khud khulta hai. $kind kahani mein ek yuva ko us raaz ka saamna karna padta hai.",
+        "$seed: shehar ke teen logon ko ek hi anjaan chitthi milti hai. Har episode mein naya clue milta hai aur aakhri sach sabko hairaan kar deta hai.",
+        "$seed: ek aam insaan ko aisi diary milti hai jisme agle din hone wali ghatnayein likhi hoti hain. Kya woh kismat badal payega?"
+    ) else if (hinglish) listOf(
+        "$seed: ek small town ki purani haveli mein har raat ek secret room khulta hai. $kind series ka hero us mystery ko solve karne nikalta hai.",
+        "$seed: teen strangers ko same mysterious message milta hai. Har episode ek naya clue aur ek unexpected twist reveal karta hai.",
+        "$seed: hero ko ek diary milti hai jo future ki events predict karti hai. Ab uske paas fate change karne ka chance hai."
+    ) else listOf(
+        "$seed: A mysterious locked room in an old village house opens every midnight, drawing a young investigator into a dangerous $kind mystery.",
+        "$seed: Three strangers receive the same anonymous letter. Each episode reveals a new clue, until the final revelation changes everything.",
+        "$seed: An ordinary person discovers a diary that predicts tomorrow's events and must decide whether changing the future is worth the cost."
+    )
+}
+
 private fun requestEpisodeStoryIdeas(context: Context, idea: String, genre: String, language: String,
     onResult: (List<String>, String) -> Unit) {
     val user = FirebaseAuth.getInstance().currentUser
@@ -1498,8 +1518,14 @@ private fun requestEpisodeStoryIdeas(context: Context, idea: String, genre: Stri
                 if (ideas.isEmpty()) throw IllegalStateException("AI ne story ideas nahi diye.")
                 android.os.Handler(android.os.Looper.getMainLooper()).post { onResult(ideas, "3 AI story ideas ready. Ek select karein.") }
             } catch (e: Exception) {
-                android.os.Handler(android.os.Looper.getMainLooper()).post { onResult(emptyList(), "AI suggestion unavailable: ${e.localizedMessage ?: "network error"}") }
+                val offlineIdeas = buildOfflineStoryIdeas(idea, genre, language)
+                android.os.Handler(android.os.Looper.getMainLooper()).post {
+                    onResult(offlineIdeas, "Server AI abhi unavailable hai. Ye 3 offline story starters hain; internet/AI service theek hone par live AI suggestions milengi.")
+                }
             } finally { connection?.disconnect() }
         }.start()
-    }.addOnFailureListener { onResult(emptyList(), it.localizedMessage ?: "Firebase token error") }
+    }.addOnFailureListener {
+        val offlineIdeas = buildOfflineStoryIdeas(idea, genre, language)
+        onResult(offlineIdeas, "Login token refresh nahi hua. Ye offline story starters use kar sakte hain.")
+    }
 }
