@@ -398,6 +398,8 @@ private fun HomeScreen(tools: List<String>, onCreateContent: (String) -> Unit) {
 private fun CreateScreen(prompt: String, onPrompt: (String) -> Unit, type: String, onType: (String) -> Unit,
                          quality: String, onQuality: (String) -> Unit, notice: String, generationNotice: String, generationBusy: Boolean, generationId: String, generationResultUrl: String, onSave: () -> Unit, onGenerate: () -> Unit, onCheckStatus: () -> Unit) {
     val context = LocalContext.current
+    var freeVideoBusy by remember { mutableStateOf(false) }
+    var freeVideoNotice by remember { mutableStateOf("") }
     var offlineScript by remember { mutableStateOf("") }
     var episodeGenre by remember { mutableStateOf("गाँव की कहानी") }
     var episodeVoiceLanguage by remember { mutableStateOf("Hindi") }
@@ -451,6 +453,28 @@ private fun CreateScreen(prompt: String, onPrompt: (String) -> Unit, type: Strin
                 focusedBorderColor = Gold, unfocusedBorderColor = Color.Gray, cursorColor = Gold))
         Spacer(Modifier.height(10.dp))
         if (type == "एआई वीडियो") {
+            Spacer(Modifier.height(12.dp))
+            Surface(color = Panel, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(14.dp)) {
+                    Text("BILLA BADMAS • FREE OFFLINE VIDEO", color = Gold, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                    Text("ठीक 5 शब्द लिखें। एक बटन से फोन पर 10-second animated graphic video बनेगा और Gallery में save होगा। यह free offline animation है, realistic AI footage नहीं।", color = Color.LightGray, fontSize = 11.sp)
+                    Button(onClick = {
+                        val words = prompt.trim().split(Regex("\\s+")).filter { it.isNotBlank() }
+                        if (words.size != 5) freeVideoNotice = "ठीक 5 शब्द लिखें। अभी ${words.size} शब्द हैं।"
+                        else {
+                            freeVideoBusy = true
+                            freeVideoNotice = "Free video phone par render ho raha hai..."
+                            createFreeAnimatedVideo(context, prompt.trim()) { success, detail ->
+                                freeVideoBusy = false
+                                freeVideoNotice = detail
+                            }
+                        }
+                    }, enabled = !freeVideoBusy, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Gold)) {
+                        Text(if (freeVideoBusy) "VIDEO BAN RAHA HAI..." else "5 WORDS → FREE VIDEO", color = Black)
+                    }
+                    if (freeVideoNotice.isNotBlank()) Text(freeVideoNotice, color = Gold, fontSize = 11.sp)
+                }
+            }
             Spacer(Modifier.height(12.dp))
             Text("BILLA BADMAS • AI EPISODE MAKER", color = Gold, fontWeight = FontWeight.Bold, fontSize = 14.sp)
             Text("5–6 शब्द लिखें, कहानी के सुझाव पाएँ, एक कहानी चुनें और उसे छोटे Parts में तैयार करें।", color = Color.LightGray, fontSize = 11.sp)
@@ -1372,6 +1396,58 @@ private fun downloadGeneratedVideoToGallery(context: Context, videoUrl: String, 
     }.start()
 }
 
+private fun createFreeAnimatedVideo(context: Context, prompt: String, onResult: (Boolean, String) -> Unit) {
+    Thread {
+        val frames = mutableListOf<File>()
+        try {
+            val words = prompt.trim().split(Regex("\\s+")).filter { it.isNotBlank() }
+            if (words.size != 5) throw IllegalArgumentException("Exactly 5 words required.")
+            val title = words.joinToString(" ").uppercase()
+            for (scene in 0 until 5) for (frame in 0 until 10) {
+                val bitmap = android.graphics.Bitmap.createBitmap(720, 1280, android.graphics.Bitmap.Config.ARGB_8888)
+                val canvas = android.graphics.Canvas(bitmap)
+                val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+                paint.shader = android.graphics.LinearGradient(0f, 0f, 720f, 1280f, intArrayOf(0xFF090D20.toInt(), 0xFF35102D.toInt(), 0xFF080808.toInt()), null, android.graphics.Shader.TileMode.CLAMP)
+                canvas.drawRect(0f, 0f, 720f, 1280f, paint); paint.shader = null
+                paint.color = 0x33FFC857; canvas.drawCircle(90f + scene * 105f + frame * 12f, 280f + kotlin.math.sin(frame.toDouble()).toFloat() * 55f, 115f, paint)
+                paint.color = 0x55E63946; canvas.drawCircle(650f - frame * 10f, 980f - scene * 30f, 145f, paint)
+                paint.textAlign = android.graphics.Paint.Align.CENTER
+                paint.typeface = android.graphics.Typeface.create("sans-serif-black", android.graphics.Typeface.BOLD)
+                paint.color = 0xFFFFC857.toInt(); paint.textSize = 30f; canvas.drawText("BILLA BADMAS AI STUDIO", 360f, 135f, paint)
+                paint.color = android.graphics.Color.WHITE; paint.textSize = 43f
+                title.chunked(18).forEachIndexed { i, line -> canvas.drawText(line, 360f, 560f + i * 62f, paint) }
+                paint.color = 0xFFFFC857.toInt(); paint.textSize = 30f; canvas.drawText("CHAPTER 0${scene + 1}", 360f, 850f, paint)
+                paint.color = android.graphics.Color.WHITE; paint.textSize = 34f
+                canvas.drawText(listOf("THE BEGINNING", "A NEW CHALLENGE", "THE BIG TWIST", "THE FINAL MOVE", "THE END")[scene], 360f, 925f, paint)
+                paint.color = 0xFFAAAAAA.toInt(); paint.textSize = 22f; canvas.drawText("FREE • OFFLINE • 720p", 360f, 1160f, paint)
+                val file = File(context.cacheDir, "bb-frame-${scene}-${frame}.png")
+                file.outputStream().use { bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }; bitmap.recycle(); frames.add(file)
+            }
+            val output = File(context.cacheDir, "BillaBadmas_Free_${System.currentTimeMillis()}.mp4")
+            val items = frames.map { file -> EditedMediaItem.Builder(MediaItem.Builder().setUri(Uri.fromFile(file)).setImageDurationMs(200).build()).setFrameRate(30).build() }
+            val composition = Composition.Builder(EditedMediaItemSequence.Builder(items).build()).build()
+            val transformer = Transformer.Builder(context).addListener(object : Transformer.Listener {
+                override fun onCompleted(composition: Composition, exportResult: ExportResult) {
+                    Thread {
+                        var saved: Uri? = null
+                        try {
+                            if (Build.VERSION.SDK_INT >= 29) {
+                                val values = ContentValues().apply { put(MediaStore.Video.Media.DISPLAY_NAME, "BillaBadmas_Free_${System.currentTimeMillis()}.mp4"); put(MediaStore.Video.Media.MIME_TYPE, "video/mp4"); put(MediaStore.Video.Media.RELATIVE_PATH, Environment.DIRECTORY_MOVIES + "/BillaBadmas"); put(MediaStore.Video.Media.IS_PENDING, 1) }
+                                saved = context.contentResolver.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values) ?: throw IllegalStateException("Gallery file create nahi hui.")
+                                context.contentResolver.openOutputStream(saved!!)?.use { out -> output.inputStream().use { it.copyTo(out) } } ?: throw IllegalStateException("Gallery stream nahi khula.")
+                                context.contentResolver.update(saved!!, ContentValues().apply { put(MediaStore.Video.Media.IS_PENDING, 0) }, null, null)
+                            } else { val folder = context.getExternalFilesDir(Environment.DIRECTORY_MOVIES) ?: throw IllegalStateException("Movies folder unavailable."); output.copyTo(File(folder, output.name), overwrite = true) }
+                            output.delete(); frames.forEach { it.delete() }
+                            android.os.Handler(android.os.Looper.getMainLooper()).post { onResult(true, "Free animated MP4 Movies/BillaBadmas folder mein save ho gaya.") }
+                        } catch (e: Exception) { saved?.let { runCatching { context.contentResolver.delete(it, null, null) } }; android.os.Handler(android.os.Looper.getMainLooper()).post { onResult(false, "Save error: ${e.localizedMessage ?: "unknown"}") } }
+                    }.start()
+                }
+                override fun onError(composition: Composition, exportResult: ExportResult, exportException: ExportException) { frames.forEach { it.delete() }; android.os.Handler(android.os.Looper.getMainLooper()).post { onResult(false, "Render error: ${exportException.localizedMessage ?: "unknown"}") } }
+            }).build()
+            transformer.start(composition, output.absolutePath)
+        } catch (e: Exception) { frames.forEach { it.delete() }; android.os.Handler(android.os.Looper.getMainLooper()).post { onResult(false, "Video nahi bana: ${e.localizedMessage ?: "unknown"}") } }
+    }.start()
+}
 private fun exportPhotoSlideshow(context: Context, photos: List<Uri>, onResult: (Boolean, String) -> Unit) {
     try {
         val output = File(context.cacheDir, "billa-slideshow-" + System.currentTimeMillis() + ".mp4")
