@@ -41,8 +41,8 @@ private val Gold = Color(0xFFFFC928)
 private val Red = Color(0xFFE32636)
 
 class MainActivity : ComponentActivity() {
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
+    override fun onबनाएँ(savedInstanceState: Bundle?) {
+        super.onबनाएँ(savedInstanceState)
         setContent { StudioApp() }
     }
 }
@@ -50,10 +50,10 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun StudioApp() {
     val context = LocalContext.current
-    var tab by remember { mutableStateOf("Home") }
+    var tab by remember { mutableStateOf("होम") }
     var language by remember { mutableStateOf("हिन्दी") }
     var prompt by remember { mutableStateOf("") }
-    var type by remember { mutableStateOf("AI Video") }
+    var type by remember { mutableStateOf("एआई वीडियो") }
     var quality by remember { mutableStateOf("1080p") }
     var notice by remember { mutableStateOf("") }
     var generationNotice by remember { mutableStateOf("") }
@@ -88,7 +88,7 @@ fun StudioApp() {
             }
         }
     }
-    val tools = listOf("AI Video", "AI Photo", "AI Voice", "Script Writer", "AI Characters", "Lip Sync", "AI Editing", "Templates", "Quality Enhance", "Sound Studio")
+    val tools = listOf("एआई वीडियो", "एआई फोटो", "एआई आवाज़", "Script Writer", "AI Characters", "Lip Sync", "AI Editing", "Templates", "Quality Enhance", "Sound Studio")
 
     MaterialTheme(colorScheme = darkColorScheme(primary = Gold, background = Black, surface = Panel)) {
         if (signedInEmail.isBlank()) {
@@ -114,9 +114,9 @@ fun StudioApp() {
             )
         } else Scaffold(containerColor = Black, bottomBar = {
             NavigationBar(containerColor = Panel) {
-                listOf("Home", "Create", "Projects", "Media", "Support", "Profile").forEach { item ->
+                listOf("होम", "बनाएँ", "प्रोजेक्ट", "मीडिया", "सहायता", "प्रोफ़ाइल").forEach { item ->
                     NavigationBarItem(selected = tab == item, onClick = { tab = item },
-                        icon = { Text(when(item) { "Home" -> "⌂"; "Create" -> "✦"; "Projects" -> "▣"; "Media" -> "▤"; "Support" -> "?"; else -> "●" }) },
+                        icon = { Text(when(item) { "होम" -> "⌂"; "बनाएँ" -> "✦"; "प्रोजेक्ट" -> "▣"; "मीडिया" -> "▤"; "सहायता" -> "?"; else -> "●" }) },
                         label = { Text(item) },
                         colors = NavigationBarItemDefaults.colors(selectedIconColor = Gold, selectedTextColor = Gold, indicatorColor = Red.copy(alpha = .2f)))
                 }
@@ -125,15 +125,15 @@ fun StudioApp() {
             Column(Modifier.fillMaxSize().background(Black).padding(inset)) {
                 Header(language) { language = it }
                 when (tab) {
-                    "Home" -> Column(Modifier.fillMaxSize()) {
+                    "होम" -> Column(Modifier.fillMaxSize()) {
                         AppUpdatePanel(updateAvailable, updateNotice, updateNotes) {
                             if (updateUrl.isNotBlank()) runCatching {
                                 context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(updateUrl)))
                             }.onFailure { updateNotice = "Update link open nahi hua." }
                         }
-                        HomeScreen(tools) { type = it; tab = "Create" }
+                        होमScreen(tools) { type = it; tab = "बनाएँ" }
                     }
-                    "Create" -> CreateScreen(prompt, { prompt = it }, type, { type = it }, quality, { quality = it }, notice, generationNotice, generationBusy, generationId, generationResultUrl, {
+                    "बनाएँ" -> बनाएँScreen(prompt, { prompt = it }, type, { type = it }, quality, { quality = it }, notice, generationNotice, generationBusy, generationId, generationResultUrl, {
                         if (prompt.isBlank()) notice = "Pehle apna idea likhiye."
                         else {
                             projects.add(0, "$type • ${prompt.take(55)} • $quality")
@@ -176,7 +176,7 @@ fun StudioApp() {
                             }
                         }
                     })
-                    "Projects" -> ProjectsScreen(projects, cloudBusy, cloudNotice) {
+                    "प्रोजेक्ट" -> प्रोजेक्टScreen(projects, cloudBusy, cloudNotice) {
                         cloudBusy = true
                         cloudNotice = "Cloud drafts load ho rahe hain..."
                         restoreDraftsFromSupabase { success, restored, detail ->
@@ -198,13 +198,13 @@ fun StudioApp() {
                             }
                         }
                     }
-                    "Media" -> MediaScreen { uri, done ->
-                        uploadMediaToSupabase(context, uri) { success, detail -> done(success, detail) }
+                    "मीडिया" -> मीडियाScreen { uri, done ->
+                        uploadमीडियाToSupabase(context, uri) { success, detail -> done(success, detail) }
                     }
-                    "Support" -> SupportScreen { subject, message, done ->
-                        submitSupportTicket(subject, message) { success, detail -> done(success, detail) }
+                    "सहायता" -> सहायताScreen { subject, message, done ->
+                        submitसहायताTicket(subject, message) { success, detail -> done(success, detail) }
                     }
-                    else -> ProfileScreen(language, projects.size, signedInEmail) {
+                    else -> प्रोफ़ाइलScreen(language, projects.size, signedInEmail) {
                         auth.signOut()
                         signedInEmail = ""
                     }
@@ -221,14 +221,14 @@ private fun AppUpdatePanel(available: Boolean, notice: String, notes: String, on
     Surface(color = Panel, shape = RoundedCornerShape(12.dp),
         modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 6.dp)) {
         Column(Modifier.padding(12.dp)) {
-            Text(if (available) "NEW APP UPDATE AVAILABLE" else "AUTO-UPDATE CHECK",
+            Text(if (available) "नया ऐप अपडेट उपलब्ध है" else "ऑटो-अपडेट जाँच",
                 color = Gold, fontWeight = FontWeight.Bold, fontSize = 12.sp)
             Text(notice, color = Color.LightGray, fontSize = 11.sp)
             if (available) {
                 if (notes.isNotBlank()) Text(notes, color = Color.White, fontSize = 11.sp)
                 Spacer(Modifier.height(6.dp))
                 Button(onClick = onUpdate, colors = ButtonDefaults.buttonColors(containerColor = Red)) {
-                    Text("DOWNLOAD UPDATE", color = Color.White)
+                    Text("अपडेट डाउनलोड करें", color = Color.White)
                 }
             }
         }
@@ -293,30 +293,30 @@ private fun Header(language: String, onLanguage: (String) -> Unit) {
 }
 
 @Composable
-private fun HomeScreen(tools: List<String>, onCreate: (String) -> Unit) {
+private fun होमScreen(tools: List<String>, onबनाएँ: (String) -> Unit) {
     Column(Modifier.fillMaxSize().padding(horizontal = 18.dp)) {
         Surface(color = Panel, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(18.dp)) {
-                Text("CREATE LIKE A BOSS", color = Gold, fontSize = 19.sp, fontWeight = FontWeight.Bold)
-                Text("Your creative studio starts here.", color = Color.LightGray)
+                Text("बॉस की तरह बनाएँ", color = Gold, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                Text("आपका क्रिएटिव स्टूडियो यहाँ से शुरू होता है।", color = Color.LightGray)
                 Spacer(Modifier.height(12.dp))
-                Button(onClick = { onCreate("AI Video") }, colors = ButtonDefaults.buttonColors(containerColor = Red)) {
-                    Text("Start Creating", color = Color.White)
+                Button(onClick = { onबनाएँ("एआई वीडियो") }, colors = ButtonDefaults.buttonColors(containerColor = Red)) {
+                    Text("बनाना शुरू करें", color = Color.White)
                 }
             }
         }
         Spacer(Modifier.height(18.dp))
-        Text("CREATIVE TOOLS", color = Gold, fontWeight = FontWeight.Bold)
+        Text("रचनात्मक टूल", color = Gold, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(10.dp))
         LazyVerticalGrid(columns = GridCells.Fixed(2), modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.spacedBy(10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             gridItems(tools) { tool ->
                 Surface(color = Panel, shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.fillMaxWidth().clickable { onCreate(tool) }) {
+                    modifier = Modifier.fillMaxWidth().clickable { onबनाएँ(tool) }) {
                     Column(Modifier.padding(15.dp)) {
                         Text("✦", color = Red, fontSize = 22.sp)
                         Text(tool, color = Color.White, fontWeight = FontWeight.SemiBold)
-                        Text("Open studio ›", color = Gold, fontSize = 11.sp)
+                        Text("स्टूडियो खोलें ›", color = Gold, fontSize = 11.sp)
                     }
                 }
             }
@@ -325,7 +325,7 @@ private fun HomeScreen(tools: List<String>, onCreate: (String) -> Unit) {
 }
 
 @Composable
-private fun CreateScreen(prompt: String, onPrompt: (String) -> Unit, type: String, onType: (String) -> Unit,
+private fun बनाएँScreen(prompt: String, onPrompt: (String) -> Unit, type: String, onType: (String) -> Unit,
                          quality: String, onQuality: (String) -> Unit, notice: String, generationNotice: String, generationBusy: Boolean, generationId: String, generationResultUrl: String, onSave: () -> Unit, onGenerate: () -> Unit, onCheckStatus: () -> Unit) {
     val context = LocalContext.current
     var offlineScript by remember { mutableStateOf("") }
@@ -343,19 +343,19 @@ private fun CreateScreen(prompt: String, onPrompt: (String) -> Unit, type: Strin
         }
     }
     Column(Modifier.fillMaxSize().padding(horizontal = 18.dp)) {
-        Text("CREATE YOUR CONTENT", color = Gold, fontWeight = FontWeight.Bold, fontSize = 18.sp)
-        Text("Apna idea likhein aur project draft banayein.", color = Color.LightGray, fontSize = 12.sp)
+        Text("अपना कंटेंट बनाएँ", color = Gold, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+        Text("अपना विचार लिखें और प्रोजेक्ट का ड्राफ्ट बनाएँ।", color = Color.LightGray, fontSize = 12.sp)
         Spacer(Modifier.height(12.dp))
-        Text("CONTENT TYPE", color = Gold, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+        Text("कंटेंट का प्रकार", color = Gold, fontSize = 12.sp, fontWeight = FontWeight.Bold)
         Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-            listOf("AI Video", "AI Photo", "AI Voice").forEach {
+            listOf("एआई वीडियो", "एआई फोटो", "एआई आवाज़").forEach {
                 FilterChip(selected = type == it, onClick = { onType(it) }, label = { Text(it, fontSize = 11.sp) })
             }
         }
         Spacer(Modifier.height(10.dp))
-        Text("YOUR IDEA / PROMPT", color = Gold, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+        Text("अपना विचार / निर्देश लिखें", color = Gold, fontSize = 12.sp, fontWeight = FontWeight.Bold)
         OutlinedTextField(value = prompt, onValueChange = onPrompt, modifier = Modifier.fillMaxWidth().height(145.dp),
-            placeholder = { Text("Example: Ek royal gangster billi ki cinematic kahani...") },
+            placeholder = { Text("उदाहरण: एक रॉयल गैंगस्टर बिल्ली की सिनेमाई कहानी...") },
             colors = OutlinedTextFieldDefaults.colors(focusedTextColor = Color.White, unfocusedTextColor = Color.White,
                 focusedBorderColor = Gold, unfocusedBorderColor = Color.Gray, cursorColor = Gold))
         Spacer(Modifier.height(10.dp))
@@ -405,7 +405,7 @@ private fun CreateScreen(prompt: String, onPrompt: (String) -> Unit, type: Strin
             }
             Text("Offline template-based script builder. It works without an AI API; it is not cloud AI.", color = Color.LightGray, fontSize = 11.sp)
         }
-        if (type == "AI Voice") {
+        if (type == "एआई आवाज़") {
             Spacer(Modifier.height(10.dp))
             OutlinedButton(
                 onClick = {
@@ -423,7 +423,7 @@ private fun CreateScreen(prompt: String, onPrompt: (String) -> Unit, type: Strin
             if (voiceNotice.isNotBlank()) Text(voiceNotice, color = Gold, fontSize = 11.sp)
             Text("Voice preview uses your Android device's installed Text-to-Speech voice. Voice quality and offline availability depend on the device.", color = Color.LightGray, fontSize = 11.sp)
         }
-        Text("₹0 FREE MODE: Paid AI APIs are disabled. AI Video/Photo generation stays paused until a genuinely free/on-device model is connected.",
+        Text("₹0 FREE MODE: Paid AI APIs are disabled. एआई वीडियो/Photo generation stays paused until a genuinely free/on-device model is connected.",
             color = Color.Gray, fontSize = 11.sp)
     }
 }
@@ -459,15 +459,15 @@ private fun buildOfflineScript(idea: String): String {
 }
 
 @Composable
-private fun ProjectsScreen(projects: List<String>, cloudBusy: Boolean, cloudNotice: String, onRestore: () -> Unit) {
+private fun प्रोजेक्टScreen(projects: List<String>, cloudBusy: Boolean, cloudNotice: String, onRestore: () -> Unit) {
     Column(Modifier.fillMaxSize().padding(18.dp)) {
-        Text("MY PROJECTS", color = Gold, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+        Text("मेरे प्रोजेक्ट", color = Gold, fontWeight = FontWeight.Bold, fontSize = 18.sp)
         Spacer(Modifier.height(12.dp))
         OutlinedButton(onClick = onRestore, enabled = !cloudBusy, modifier = Modifier.fillMaxWidth()) {
             Text(if (cloudBusy) "RESTORING..." else "RESTORE CLOUD DRAFTS", color = Gold)
         }
         if (cloudNotice.isNotBlank()) Text(cloudNotice, color = Gold, fontSize = 12.sp, modifier = Modifier.padding(vertical = 8.dp))
-        if (projects.isEmpty()) Text("Abhi koi project nahi hai. Create tab se pehla draft banayein.", color = Color.LightGray)
+        if (projects.isEmpty()) Text("Abhi koi project nahi hai. बनाएँ tab se pehla draft banayein.", color = Color.LightGray)
         else LazyColumn(verticalArrangement = Arrangement.spacedBy(9.dp)) {
             items(projects) { project ->
                 Surface(color = Panel, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
@@ -479,7 +479,7 @@ private fun ProjectsScreen(projects: List<String>, cloudBusy: Boolean, cloudNoti
 }
 
 @Composable
-private fun ProfileScreen(language: String, count: Int, email: String, onSignOut: () -> Unit) {
+private fun प्रोफ़ाइलScreen(language: String, count: Int, email: String, onSignOut: () -> Unit) {
     Column(Modifier.fillMaxSize().padding(18.dp)) {
         Text("YOUR STUDIO", color = Gold, fontWeight = FontWeight.Bold, fontSize = 18.sp)
         Spacer(Modifier.height(14.dp))
@@ -536,7 +536,7 @@ private fun AuthScreen(
             colors = ButtonDefaults.buttonColors(containerColor = Red)
         ) { Text(if (busy) "PLEASE WAIT..." else if (isSignUp) "CREATE ACCOUNT" else "SIGN IN", color = Color.White) }
         TextButton(onClick = { isSignUp = !isSignUp; confirm = "" }) {
-            Text(if (isSignUp) "Already have an account? Sign in" else "New here? Create account", color = Gold)
+            Text(if (isSignUp) "Already have an account? Sign in" else "New here? बनाएँ account", color = Gold)
         }
         Text("Email/password provider must be enabled in Firebase Console.", color = Color.Gray, fontSize = 11.sp)
     }
@@ -642,7 +642,7 @@ private fun restoreDraftsFromSupabase(onResult: (Boolean, Int, String) -> Unit) 
                     for (i in 0 until array.length()) {
                         val row = array.getJSONObject(i)
                         val title = row.optString("title", "Untitled")
-                        val projectType = row.optString("project_type", "AI Video")
+                        val projectType = row.optString("project_type", "एआई वीडियो")
                         val settings = row.optJSONObject("settings") ?: JSONObject()
                         val quality = settings.optString("quality", "1080p")
                         items.add("$projectType • ${title.take(55)} • $quality")
@@ -672,41 +672,41 @@ private fun restoreDraftsFromSupabase(onResult: (Boolean, Int, String) -> Unit) 
 
 
 @Composable
-private fun SupportScreen(onSubmit: (String, String, (Boolean, String) -> Unit) -> Unit) {
+private fun सहायताScreen(onSubmit: (String, String, (Boolean, String) -> Unit) -> Unit) {
     var subject by remember { mutableStateOf("") }
     var message by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var notice by remember { mutableStateOf("") }
     Column(Modifier.fillMaxSize().padding(18.dp)) {
-        Text("CUSTOMER SUPPORT", color = Gold, fontWeight = FontWeight.Bold, fontSize = 19.sp)
-        Text("Apni problem likhein. Support ticket aapke account se save hoga.", color = Color.LightGray, fontSize = 12.sp)
+        Text("ग्राहक सहायता", color = Gold, fontWeight = FontWeight.Bold, fontSize = 19.sp)
+        Text("Apni problem likhein. सहायता ticket aapke account se save hoga.", color = Color.LightGray, fontSize = 12.sp)
         Spacer(Modifier.height(16.dp))
         OutlinedTextField(value = subject, onValueChange = { subject = it }, modifier = Modifier.fillMaxWidth(),
-            label = { Text("Subject") }, singleLine = true)
+            label = { Text("विषय") }, singleLine = true)
         Spacer(Modifier.height(10.dp))
         OutlinedTextField(value = message, onValueChange = { message = it }, modifier = Modifier.fillMaxWidth().weight(1f),
-            label = { Text("Describe your issue") }, minLines = 5)
+            label = { Text("अपनी समस्या बताएँ") }, minLines = 5)
         Spacer(Modifier.height(12.dp))
         Button(onClick = {
             busy = true
             notice = "Ticket submit ho raha hai..."
             onSubmit(subject.trim(), message.trim()) { success, detail ->
                 busy = false
-                notice = if (success) "Support ticket submit ho gaya. Ticket status: OPEN." else "Ticket submit nahi hua: $detail"
+                notice = if (success) "सहायता ticket submit ho gaya. Ticket status: OPEN." else "Ticket submit nahi hua: $detail"
                 if (success) { subject = ""; message = "" }
             }
         }, enabled = !busy && subject.trim().length >= 3 && message.trim().length >= 10,
             modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Red)) {
-            Text(if (busy) "SUBMITTING..." else "SUBMIT SUPPORT TICKET", color = Color.White)
+            Text(if (busy) "भेजा जा रहा है..." else "सहायता अनुरोध भेजें", color = Color.White)
         }
         if (notice.isNotBlank()) Text(notice, color = Gold, fontSize = 12.sp, modifier = Modifier.padding(top = 10.dp))
     }
 }
 
-private fun submitSupportTicket(subject: String, message: String, onResult: (Boolean, String) -> Unit) {
+private fun submitसहायताTicket(subject: String, message: String, onResult: (Boolean, String) -> Unit) {
     val user = FirebaseAuth.getInstance().currentUser
     if (user == null) { onResult(false, "Login required"); return }
-    if (subject.length < 3 || message.length < 10) { onResult(false, "Subject/message too short"); return }
+    if (subject.length < 3 || message.length < 10) { onResult(false, "विषय/message too short"); return }
     user.getIdToken(true).addOnSuccessListener { tokenResult ->
         val token = tokenResult.token
         if (token.isNullOrBlank()) { onResult(false, "Firebase token missing"); return@addOnSuccessListener }
@@ -743,7 +743,7 @@ private fun submitSupportTicket(subject: String, message: String, onResult: (Boo
 
 
 @Composable
-private fun MediaScreen(onUpload: (Uri, (Boolean, String) -> Unit) -> Unit) {
+private fun मीडियाScreen(onUpload: (Uri, (Boolean, String) -> Unit) -> Unit) {
     var busy by remember { mutableStateOf(false) }
     var notice by remember { mutableStateOf("Images, audio aur videos ko private cloud storage mein upload karein.") }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
@@ -757,18 +757,18 @@ private fun MediaScreen(onUpload: (Uri, (Boolean, String) -> Unit) -> Unit) {
         }
     }
     Column(Modifier.fillMaxSize().padding(18.dp)) {
-        Text("MY MEDIA", color = Gold, fontWeight = FontWeight.Bold, fontSize = 19.sp)
+        Text("मेरी मीडिया", color = Gold, fontWeight = FontWeight.Bold, fontSize = 19.sp)
         Text("Private storage • Only your account can access uploaded files.", color = Color.LightGray, fontSize = 12.sp)
         Spacer(Modifier.height(18.dp))
         Surface(color = Panel, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(18.dp)) {
-                Text("UPLOAD IMAGE / VIDEO / AUDIO", color = Gold, fontWeight = FontWeight.Bold)
+                Text("फोटो / वीडियो / ऑडियो अपलोड करें", color = Gold, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.height(8.dp))
                 Text("Maximum 50 MB per file in this first upload flow.", color = Color.LightGray, fontSize = 12.sp)
                 Spacer(Modifier.height(14.dp))
                 Button(onClick = { picker.launch("*/*") }, enabled = !busy, modifier = Modifier.fillMaxWidth(),
                     colors = ButtonDefaults.buttonColors(containerColor = Red)) {
-                    Text(if (busy) "UPLOADING..." else "CHOOSE FILE & UPLOAD", color = Color.White)
+                    Text(if (busy) "अपलोड हो रहा है..." else "फ़ाइल चुनें और अपलोड करें", color = Color.White)
                 }
             }
         }
@@ -777,7 +777,7 @@ private fun MediaScreen(onUpload: (Uri, (Boolean, String) -> Unit) -> Unit) {
     }
 }
 
-private fun uploadMediaToSupabase(context: Context, uri: Uri, onResult: (Boolean, String) -> Unit) {
+private fun uploadमीडियाToSupabase(context: Context, uri: Uri, onResult: (Boolean, String) -> Unit) {
     val user = FirebaseAuth.getInstance().currentUser
     if (user == null) { onResult(false, "Login required"); return }
     val mime = context.contentResolver.getType(uri) ?: "application/octet-stream"
