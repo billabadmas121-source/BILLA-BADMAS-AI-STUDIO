@@ -42,7 +42,7 @@ private val Red = Color(0xFFE32636)
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreateContent(savedInstanceState)
+        super.onCreate(savedInstanceState)
         setContent { StudioApp() }
     }
 }
@@ -271,6 +271,7 @@ private fun checkForAppUpdate(context: Context, onResult: (Boolean, String, Stri
     }.start()
 }
 
+@Composable
 private fun Header(language: String, onLanguage: (String) -> Unit) {
     var expanded by remember { mutableStateOf(false) }
     Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 13.dp),
