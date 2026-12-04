@@ -6,6 +6,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import android.content.Context
 import android.content.Intent
+import android.speech.tts.TextToSpeech
+import java.util.Locale
 import androidx.compose.ui.platform.LocalContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -249,6 +251,20 @@ private fun HomeScreen(tools: List<String>, onCreate: (String) -> Unit) {
 private fun CreateScreen(prompt: String, onPrompt: (String) -> Unit, type: String, onType: (String) -> Unit,
                          quality: String, onQuality: (String) -> Unit, notice: String, generationNotice: String, generationBusy: Boolean, generationId: String, generationResultUrl: String, onSave: () -> Unit, onGenerate: () -> Unit, onCheckStatus: () -> Unit) {
     val context = LocalContext.current
+    var offlineScript by remember { mutableStateOf("") }
+    var voiceNotice by remember { mutableStateOf("") }
+    var ttsReady by remember { mutableStateOf(false) }
+    val localTts = remember {
+        TextToSpeech(context) { status ->
+            ttsReady = status == TextToSpeech.SUCCESS
+        }
+    }
+    DisposableEffect(localTts) {
+        onDispose {
+            localTts.stop()
+            localTts.shutdown()
+        }
+    }
     Column(Modifier.fillMaxSize().padding(horizontal = 18.dp)) {
         Text("CREATE YOUR CONTENT", color = Gold, fontWeight = FontWeight.Bold, fontSize = 18.sp)
         Text("Apna idea likhein aur project draft banayein.", color = Color.LightGray, fontSize = 12.sp)
@@ -296,9 +312,73 @@ private fun CreateScreen(prompt: String, onPrompt: (String) -> Unit, type: Strin
             }
         }
         Spacer(Modifier.height(10.dp))
-        Text("₹0 FREE MODE: Paid AI APIs are disabled. AI generation will remain paused until a genuinely free/on-device model is connected.",
+        if (type == "Script Writer") {
+            Spacer(Modifier.height(10.dp))
+            Button(
+                onClick = { offlineScript = buildOfflineScript(prompt) },
+                enabled = prompt.isNotBlank(),
+                modifier = Modifier.fillMaxWidth(),
+                colors = ButtonDefaults.buttonColors(containerColor = Gold)
+            ) { Text("BUILD OFFLINE SCRIPT", color = Black) }
+            if (offlineScript.isNotBlank()) {
+                Spacer(Modifier.height(8.dp))
+                Surface(color = Panel, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
+                    Text(offlineScript, color = Color.White, modifier = Modifier.padding(14.dp), fontSize = 13.sp)
+                }
+            }
+            Text("Offline template-based script builder. It works without an AI API; it is not cloud AI.", color = Color.LightGray, fontSize = 11.sp)
+        }
+        if (type == "AI Voice") {
+            Spacer(Modifier.height(10.dp))
+            OutlinedButton(
+                onClick = {
+                    val languageStatus = localTts.setLanguage(Locale.getDefault())
+                    if (languageStatus == TextToSpeech.LANG_MISSING_DATA || languageStatus == TextToSpeech.LANG_NOT_SUPPORTED) {
+                        voiceNotice = "Is device par selected system voice available nahi hai. Android Settings mein offline voice data install karein."
+                    } else {
+                        localTts.speak(prompt, TextToSpeech.QUEUE_FLUSH, null, "billa-offline-preview")
+                        voiceNotice = "Device ka installed voice engine preview chala raha hai. Koi paid cloud API use nahi hui."
+                    }
+                },
+                enabled = ttsReady && prompt.isNotBlank(),
+                modifier = Modifier.fillMaxWidth()
+            ) { Text("PLAY DEVICE VOICE PREVIEW", color = Gold) }
+            if (voiceNotice.isNotBlank()) Text(voiceNotice, color = Gold, fontSize = 11.sp)
+            Text("Voice preview uses your Android device's installed Text-to-Speech voice. Voice quality and offline availability depend on the device.", color = Color.LightGray, fontSize = 11.sp)
+        }
+        Text("₹0 FREE MODE: Paid AI APIs are disabled. AI Video/Photo generation stays paused until a genuinely free/on-device model is connected.",
             color = Color.Gray, fontSize = 11.sp)
     }
+}
+
+private fun buildOfflineScript(idea: String): String {
+    val clean = idea.trim().ifBlank { "Billa Badmas ki ek zabardast kahani" }
+    return """
+        TITLE
+        ${clean.take(90)}
+
+        HOOK (0–3 sec)
+        ${clean.take(180)} — lekin asli twist abhi baaki hai!
+
+        SCENE 1 — SETUP
+        Visual: Main character/location ka cinematic establishing shot.
+        Voiceover: "Aaj ki kahani mein ek aisa mod aane wala hai, jo sab kuch badal dega."
+
+        SCENE 2 — CONFLICT
+        Visual: Problem ya challenge ko close-up aur action shots mein dikhayein.
+        Dialogue: "Mujhe rokna itna aasaan nahi!"
+
+        SCENE 3 — PAYOFF
+        Visual: Hero apni smart planning se challenge ka saamna karta hai.
+        Voiceover: "Himmat, dimaag aur sahi waqt — yahi asli taqat hai."
+
+        ENDING
+        Visual: Strong final pose, logo reveal aur music hit.
+        Dialogue: "BILLA BADMAS — CREATE WITHOUT LIMITS!"
+
+        EDIT NOTES
+        Fast cuts, readable Hindi subtitles, dramatic pauses, royalty-free music only.
+        """.trimIndent()
 }
 
 @Composable
