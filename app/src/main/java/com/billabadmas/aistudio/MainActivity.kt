@@ -54,6 +54,8 @@ fun StudioApp() {
     var signedInEmail by remember { mutableStateOf(auth.currentUser?.email.orEmpty()) }
     var authBusy by remember { mutableStateOf(false) }
     var authError by remember { mutableStateOf("") }
+    var cloudBusy by remember { mutableStateOf(false) }
+    var cloudNotice by remember { mutableStateOf("") }
     val projects = remember {
         mutableStateListOf<String>().apply {
             val stored = context.getSharedPreferences("billa_studio", Context.MODE_PRIVATE)
@@ -120,7 +122,28 @@ fun StudioApp() {
                             }
                         }
                     }
-                    "Projects" -> ProjectsScreen(projects)
+                    "Projects" -> ProjectsScreen(projects, cloudBusy, cloudNotice) {
+                        cloudBusy = true
+                        cloudNotice = "Cloud drafts load ho rahe hain..."
+                        restoreDraftsFromSupabase { success, restored, detail ->
+                            cloudBusy = false
+                            cloudNotice = if (success) "$restored cloud draft(s) restore hue." else "Cloud restore pending: $detail"
+                            if (success && restored > 0) {
+                                val stored = context.getSharedPreferences("billa_studio", Context.MODE_PRIVATE)
+                                    .getString("projects", "[]") ?: "[]"
+                                val merged = JSONArray(stored)
+                                val seen = mutableSetOf<String>()
+                                for (i in 0 until merged.length()) seen.add(merged.optString(i))
+                                restoredItemsCache.forEach { item ->
+                                    if (seen.add(item)) projects.add(0, item)
+                                }
+                                val out = JSONArray()
+                                projects.forEach { out.put(it) }
+                                context.getSharedPreferences("billa_studio", Context.MODE_PRIVATE)
+                                    .edit().putString("projects", out.toString()).apply()
+                            }
+                        }
+                    }
                     else -> ProfileScreen(language, projects.size, signedInEmail) {
                         auth.signOut()
                         signedInEmail = ""
@@ -221,10 +244,14 @@ private fun CreateScreen(prompt: String, onPrompt: (String) -> Unit, type: Strin
 }
 
 @Composable
-private fun ProjectsScreen(projects: List<String>) {
+private fun ProjectsScreen(projects: List<String>, cloudBusy: Boolean, cloudNotice: String, onRestore: () -> Unit) {
     Column(Modifier.fillMaxSize().padding(18.dp)) {
         Text("MY PROJECTS", color = Gold, fontWeight = FontWeight.Bold, fontSize = 18.sp)
         Spacer(Modifier.height(12.dp))
+        OutlinedButton(onClick = onRestore, enabled = !cloudBusy, modifier = Modifier.fillMaxWidth()) {
+            Text(if (cloudBusy) "RESTORING..." else "RESTORE CLOUD DRAFTS", color = Gold)
+        }
+        if (cloudNotice.isNotBlank()) Text(cloudNotice, color = Gold, fontSize = 12.sp, modifier = Modifier.padding(vertical = 8.dp))
         if (projects.isEmpty()) Text("Abhi koi project nahi hai. Create tab se pehla draft banayein.", color = Color.LightGray)
         else LazyColumn(verticalArrangement = Arrangement.spacedBy(9.dp)) {
             items(projects) { project ->
@@ -362,5 +389,68 @@ private fun syncDraftToSupabase(
         }.start()
     }.addOnFailureListener { error ->
         onResult(false, error.localizedMessage ?: "Firebase token error")
+    }
+}
+
+
+private var restoredItemsCache: List<String> = emptyList()
+
+private fun restoreDraftsFromSupabase(onResult: (Boolean, Int, String) -> Unit) {
+    val user = FirebaseAuth.getInstance().currentUser
+    if (user == null) {
+        onResult(false, 0, "Login required")
+        return
+    }
+    user.getIdToken(true).addOnSuccessListener { tokenResult ->
+        val token = tokenResult.token
+        if (token.isNullOrBlank()) {
+            onResult(false, 0, "Firebase token missing")
+            return@addOnSuccessListener
+        }
+        Thread {
+            var connection: HttpURLConnection? = null
+            try {
+                val endpoint = "${BuildConfig.SUPABASE_URL}/rest/v1/firebase_projects?select=title,project_type,settings&order=created_at.desc"
+                connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
+                    requestMethod = "GET"
+                    connectTimeout = 15000
+                    readTimeout = 15000
+                    setRequestProperty("apikey", BuildConfig.SUPABASE_PUBLISHABLE_KEY)
+                    setRequestProperty("Authorization", "Bearer $token")
+                    setRequestProperty("Accept", "application/json")
+                }
+                val code = connection.responseCode
+                if (code in 200..299) {
+                    val response = connection.inputStream.bufferedReader().use { it.readText() }
+                    val array = JSONArray(response)
+                    val items = mutableListOf<String>()
+                    for (i in 0 until array.length()) {
+                        val row = array.getJSONObject(i)
+                        val title = row.optString("title", "Untitled")
+                        val projectType = row.optString("project_type", "AI Video")
+                        val settings = row.optJSONObject("settings") ?: JSONObject()
+                        val quality = settings.optString("quality", "1080p")
+                        items.add("$projectType • ${title.take(55)} • $quality")
+                    }
+                    restoredItemsCache = items
+                    android.os.Handler(android.os.Looper.getMainLooper()).post {
+                        onResult(true, items.size, "Restored")
+                    }
+                } else {
+                    val errorText = connection.errorStream?.bufferedReader()?.use { it.readText() }.orEmpty()
+                    android.os.Handler(android.os.Looper.getMainLooper()).post {
+                        onResult(false, 0, "HTTP $code ${errorText.take(140)}")
+                    }
+                }
+            } catch (e: Exception) {
+                android.os.Handler(android.os.Looper.getMainLooper()).post {
+                    onResult(false, 0, e.localizedMessage ?: "Network error")
+                }
+            } finally {
+                connection?.disconnect()
+            }
+        }.start()
+    }.addOnFailureListener { error ->
+        onResult(false, 0, error.localizedMessage ?: "Firebase token error")
     }
 }
