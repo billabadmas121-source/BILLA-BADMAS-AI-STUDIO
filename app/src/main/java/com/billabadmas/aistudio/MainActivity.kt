@@ -199,7 +199,7 @@ fun StudioApp() {
                         }
                     }
                     "मीडिया" -> मीडियाScreen { uri, done ->
-                        uploadमीडियाToSupabase(context, uri) { success, detail -> done(success, detail) }
+                        uploadMediaToSupabase(context, uri) { success, detail -> done(success, detail) }
                     }
                     "सहायता" -> सहायताScreen { subject, message, done ->
                         submitसहायताTicket(subject, message) { success, detail -> done(success, detail) }
@@ -777,7 +777,7 @@ private fun मीडियाScreen(onUpload: (Uri, (Boolean, String) -> Unit) 
     }
 }
 
-private fun uploadमीडियाToSupabase(context: Context, uri: Uri, onResult: (Boolean, String) -> Unit) {
+private fun uploadMediaToSupabase(context: Context, uri: Uri, onResult: (Boolean, String) -> Unit) {
     val user = FirebaseAuth.getInstance().currentUser
     if (user == null) { onResult(false, "Login required"); return }
     val mime = context.contentResolver.getType(uri) ?: "application/octet-stream"
