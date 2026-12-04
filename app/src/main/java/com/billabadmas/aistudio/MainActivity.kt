@@ -339,6 +339,14 @@ private fun CreateScreen(prompt: String, onPrompt: (String) -> Unit, type: Strin
                          quality: String, onQuality: (String) -> Unit, notice: String, generationNotice: String, generationBusy: Boolean, generationId: String, generationResultUrl: String, onSave: () -> Unit, onGenerate: () -> Unit, onCheckStatus: () -> Unit) {
     val context = LocalContext.current
     var offlineScript by remember { mutableStateOf("") }
+    var episodeGenre by remember { mutableStateOf("गाँव की कहानी") }
+    var episodeVoiceLanguage by remember { mutableStateOf("Hindi") }
+    var episodeVisualStyle by remember { mutableStateOf("3D Animation") }
+    var episodeParts by remember { mutableIntStateOf(5) }
+    var storyIdeas by remember { mutableStateOf<List<String>>(emptyList()) }
+    var selectedStory by remember { mutableStateOf("") }
+    var storyBusy by remember { mutableStateOf(false) }
+    var storyNotice by remember { mutableStateOf("") }
     var voiceNotice by remember { mutableStateOf("") }
     var ttsReady by remember { mutableStateOf(false) }
     var slideshowUris by remember { mutableStateOf<List<Uri>>(emptyList()) }
@@ -376,6 +384,71 @@ private fun CreateScreen(prompt: String, onPrompt: (String) -> Unit, type: Strin
             colors = OutlinedTextFieldDefaults.colors(focusedTextColor = Color.White, unfocusedTextColor = Color.White,
                 focusedBorderColor = Gold, unfocusedBorderColor = Color.Gray, cursorColor = Gold))
         Spacer(Modifier.height(10.dp))
+        if (type == "एआई वीडियो") {
+            Spacer(Modifier.height(12.dp))
+            Text("BILLA BADMAS • AI EPISODE MAKER", color = Gold, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+            Text("5–6 शब्द लिखें, कहानी के सुझाव पाएँ, एक कहानी चुनें और उसे छोटे Parts में तैयार करें।", color = Color.LightGray, fontSize = 11.sp)
+            Text("कहानी का प्रकार", color = Gold, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                listOf("Horror", "Comedy", "गाँव की कहानी").forEach { g ->
+                    FilterChip(selected = episodeGenre == g, onClick = { episodeGenre = g }, label = { Text(g, fontSize = 10.sp) })
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                listOf("Action", "Suspense", "Romance").forEach { g ->
+                    FilterChip(selected = episodeGenre == g, onClick = { episodeGenre = g }, label = { Text(g, fontSize = 10.sp) })
+                }
+            }
+            Button(onClick = {
+                storyBusy = true
+                storyNotice = "AI story ideas ban rahe hain..."
+                requestEpisodeStoryIdeas(context, prompt, episodeGenre, episodeVoiceLanguage) { ideas, detail ->
+                    storyBusy = false; storyIdeas = ideas; storyNotice = detail; selectedStory = ""
+                }
+            }, enabled = prompt.trim().split(Regex("\\s+")).filter { it.isNotBlank() }.size >= 2 && !storyBusy,
+                modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Gold)) {
+                Text(if (storyBusy) "AI SUGGESTIONS..." else "AI SE 3 STORY SUGGESTIONS", color = Black)
+            }
+            if (storyNotice.isNotBlank()) Text(storyNotice, color = Gold, fontSize = 11.sp)
+            storyIdeas.forEachIndexed { index, idea ->
+                Surface(color = if (selectedStory == idea) Red.copy(alpha = .22f) else Panel,
+                    shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth().clickable { selectedStory = idea }) {
+                    Row(Modifier.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        RadioButton(selected = selectedStory == idea, onClick = { selectedStory = idea })
+                        Text("कहानी ${index + 1}: $idea", color = Color.White, fontSize = 12.sp)
+                    }
+                }
+            }
+            Text("आवाज़ की भाषा", color = Gold, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                listOf("Hindi", "Hinglish", "English", "Bhojpuri", "Urdu").forEach { lang ->
+                    FilterChip(selected = episodeVoiceLanguage == lang, onClick = { episodeVoiceLanguage = lang }, label = { Text(lang, fontSize = 10.sp) })
+                }
+            }
+            Text("वीडियो स्टाइल", color = Gold, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                listOf("3D Animation", "Cartoon", "Realistic").forEach { style ->
+                    FilterChip(selected = episodeVisualStyle == style, onClick = { episodeVisualStyle = style }, label = { Text(style, fontSize = 10.sp) })
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                listOf("Cinematic", "Village Style", "Horror Style").forEach { style ->
+                    FilterChip(selected = episodeVisualStyle == style, onClick = { episodeVisualStyle = style }, label = { Text(style, fontSize = 10.sp) })
+                }
+            }
+            Text("कितने छोटे Parts?  $episodeParts", color = Gold, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            Slider(value = episodeParts.toFloat(), onValueChange = { episodeParts = it.toInt() }, valueRange = 5f..6f)
+            Button(onClick = {
+                if (selectedStory.isBlank()) storyNotice = "Pehle ek story select karein."
+                else {
+                    onPrompt("IDEA: $prompt\\nGENRE: $episodeGenre\\nSELECTED STORY: $selectedStory\\nVOICE: $episodeVoiceLanguage\\nVIDEO STYLE: $episodeVisualStyle\\nPARTS: $episodeParts\\nCreate connected short episodes with a cliffhanger in every part.")
+                    storyNotice = "Settings select ho gayi. Real AI video rendering provider abhi integrate hona baaki hai."
+                }
+            }, enabled = selectedStory.isNotBlank(), modifier = Modifier.fillMaxWidth(),
+                colors = ButtonDefaults.buttonColors(containerColor = Red)) {
+                Text("NEXT • SETTINGS CONFIRM", color = Color.White)
+            }
+        }
         Text("OUTPUT QUALITY", color = Gold, fontSize = 12.sp, fontWeight = FontWeight.Bold)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf("720p", "1080p", "4K").forEach {
@@ -1090,4 +1163,42 @@ private fun exportPhotoSlideshow(context: Context, photos: List<Uri>, onResult: 
     } catch (e: Exception) {
         onResult(false, "Export start failed: " + (e.localizedMessage ?: "unknown error"))
     }
+}
+
+private fun requestEpisodeStoryIdeas(context: Context, idea: String, genre: String, language: String,
+    onResult: (List<String>, String) -> Unit) {
+    val user = FirebaseAuth.getInstance().currentUser
+    if (user == null) { onResult(emptyList(), "Login required."); return }
+    user.getIdToken(true).addOnSuccessListener { tokenResult ->
+        val token = tokenResult.token
+        if (token.isNullOrBlank()) { onResult(emptyList(), "Firebase token missing."); return@addOnSuccessListener }
+        Thread {
+            var connection: HttpURLConnection? = null
+            try {
+                val endpoint = "${BuildConfig.SUPABASE_URL}/functions/v1/ai-generate"
+                connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
+                    requestMethod = "POST"; connectTimeout = 20000; readTimeout = 60000; doOutput = true
+                    setRequestProperty("apikey", BuildConfig.SUPABASE_PUBLISHABLE_KEY)
+                    setRequestProperty("Authorization", "Bearer $token")
+                    setRequestProperty("Content-Type", "application/json")
+                }
+                val request = "Give exactly 3 distinct short original story ideas based on: ${idea.trim()}. Genre: $genre. Language: $language. Return ONLY a JSON array containing 3 short strings. No markdown or extra text. Each should work as a short multi-part episode series."
+                val payload = JSONObject().put("type", "Script Writer").put("prompt", request).put("language", language).put("quality", "720p").toString()
+                OutputStreamWriter(connection.outputStream, Charsets.UTF_8).use { it.write(payload) }
+                val code = connection.responseCode
+                val raw = (if (code in 200..299) connection.inputStream else connection.errorStream)?.bufferedReader()?.use { it.readText() }.orEmpty()
+                val data = JSONObject(raw)
+                if (code !in 200..299) throw IllegalStateException(data.optString("message").ifBlank { data.optString("error", "HTTP $code") })
+                val response = data.optString("text")
+                val start = response.indexOf('['); val end = response.lastIndexOf(']')
+                if (start < 0 || end <= start) throw IllegalStateException("AI response format nahi samajh aaya.")
+                val arr = JSONArray(response.substring(start, end + 1))
+                val ideas = (0 until arr.length()).map { arr.getString(it).trim() }.filter { it.isNotBlank() }.take(3)
+                if (ideas.isEmpty()) throw IllegalStateException("AI ne story ideas nahi diye.")
+                android.os.Handler(android.os.Looper.getMainLooper()).post { onResult(ideas, "3 AI story ideas ready. Ek select karein.") }
+            } catch (e: Exception) {
+                android.os.Handler(android.os.Looper.getMainLooper()).post { onResult(emptyList(), "AI suggestion unavailable: ${e.localizedMessage ?: "network error"}") }
+            } finally { connection?.disconnect() }
+        }.start()
+    }.addOnFailureListener { onResult(emptyList(), it.localizedMessage ?: "Firebase token error") }
 }
