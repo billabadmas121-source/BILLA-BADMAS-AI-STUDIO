@@ -22,9 +22,9 @@ Android app scaffold for BILLA BADMAS AI STUDIO.
 Open in Android Studio, sync Gradle, then run on an Android 8.0+ device/emulator. GitHub Actions builds a debug/testing APK.
 
 ## Remaining production integrations
-- Firebase Android SDK / Firebase Auth: pending re-adding the user's google-services.json (the original upload is not currently accessible in the build workspace). Do not commit service-account credentials.
-- Supabase Auth UI/session handling and actual project/media API calls still need to be connected in the app.
+- Firebase Android SDK dependencies and google-services.json are configured; email/password sign-in UI and runtime authentication still need implementation and Firebase Console provider enablement. Do not commit service-account credentials.
+- Supabase project, RLS-protected schema, private media bucket, URL and publishable key are provisioned; Android authentication/session handling and actual project/media API calls still need to be connected.
 - AI generation requires a secured provider server and configured provider credentials; no provider secrets have been supplied.
-- Payments, signed release APK, production monitoring, full offline editor and human support workflow remain pending.
+- Local project drafts persist on-device for offline use. Full offline editor/export pipeline, AI provider server and credentials, payments, signed release APK, production monitoring and human support workflow remain pending.
 
 This repository currently builds a test APK. It is not yet a finished production AI generation app.
