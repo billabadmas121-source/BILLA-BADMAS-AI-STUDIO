@@ -438,7 +438,7 @@ private fun syncDraftToSupabase(
                 }
             } catch (e: Exception) {
                 android.os.Handler(android.os.Looper.getMainLooper()).post {
-                    onResult(false, "", e.localizedMessage ?: "Network error")
+                    onResult(false, e.localizedMessage ?: "Network error")
                 }
             } finally {
                 connection?.disconnect()
@@ -551,7 +551,7 @@ private fun submitSupportTicket(subject: String, message: String, onResult: (Boo
     if (subject.length < 3 || message.length < 10) { onResult(false, "Subject/message too short"); return }
     user.getIdToken(true).addOnSuccessListener { tokenResult ->
         val token = tokenResult.token
-        if (token.isNullOrBlank()) { onResult(false, "", "Firebase token missing"); return@addOnSuccessListener }
+        if (token.isNullOrBlank()) { onResult(false, "Firebase token missing"); return@addOnSuccessListener }
         Thread {
             var connection: HttpURLConnection? = null
             try {
@@ -580,7 +580,7 @@ private fun submitSupportTicket(subject: String, message: String, onResult: (Boo
                 android.os.Handler(android.os.Looper.getMainLooper()).post { onResult(false, e.localizedMessage ?: "Network error") }
             } finally { connection?.disconnect() }
         }.start()
-    }.addOnFailureListener { onResult(false, "", it.localizedMessage ?: "Firebase token error") }
+    }.addOnFailureListener { onResult(false, it.localizedMessage ?: "Firebase token error") }
 }
 
 
@@ -689,7 +689,7 @@ private fun submitAiGenerationRequest(
     if (user == null) { onResult(false, "", "Login required"); return }
     user.getIdToken(true).addOnSuccessListener { tokenResult ->
         val token = tokenResult.token
-        if (token.isNullOrBlank()) { onResult(false, "Firebase token missing"); return@addOnSuccessListener }
+        if (token.isNullOrBlank()) { onResult(false, "", "Firebase token missing"); return@addOnSuccessListener }
         Thread {
             var connection: HttpURLConnection? = null
             try {
@@ -723,11 +723,11 @@ private fun submitAiGenerationRequest(
                 android.os.Handler(android.os.Looper.getMainLooper()).post { onResult(success, id, display) }
             } catch (e: Exception) {
                 android.os.Handler(android.os.Looper.getMainLooper()).post {
-                    onResult(false, e.localizedMessage ?: "Network error")
+                    onResult(false, "", e.localizedMessage ?: "Network error")
                 }
             } finally { connection?.disconnect() }
         }.start()
-    }.addOnFailureListener { onResult(false, it.localizedMessage ?: "Firebase token error") }
+    }.addOnFailureListener { onResult(false, "", it.localizedMessage ?: "Firebase token error") }
 }
 
 private fun checkAiGenerationStatus(
