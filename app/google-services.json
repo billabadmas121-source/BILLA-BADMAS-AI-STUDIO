@@ -1,0 +1,17 @@
+{
+  "project_info": {
+    "project_number": "352199443760",
+    "project_id": "billa-3e016",
+    "storage_bucket": "billa-3e016.firebasestorage.app"
+  },
+  "client": [{
+    "client_info": {
+      "mobilesdk_app_id": "1:352199443760:android:57e4f94e279a47e94934f5",
+      "android_client_info": { "package_name": "com.billabadmas.aistudio" }
+    },
+    "oauth_client": [],
+    "api_key": [{ "current_key": "AIzaSyA430rBlJpXjl6jCoCuEUbBoepgiu_iQXc" }],
+    "services": { "appinvite_service": { "other_platform_oauth_client": [] } }
+  }],
+  "configuration_version": "1"
+}
