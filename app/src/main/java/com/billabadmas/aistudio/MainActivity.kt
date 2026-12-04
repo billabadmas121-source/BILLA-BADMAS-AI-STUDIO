@@ -31,6 +31,8 @@ import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -135,6 +137,7 @@ fun StudioApp() {
         }) { inset ->
             Column(Modifier.fillMaxSize().background(Black).padding(inset)) {
                 Header(language) { language = it }
+                Box(Modifier.weight(1f).fillMaxWidth()) {
                 when (tab) {
                     "होम" -> Column(Modifier.fillMaxSize()) {
                         AppUpdatePanel(updateAvailable, updateNotice, updateNotes) {
@@ -219,6 +222,7 @@ fun StudioApp() {
                         auth.signOut()
                         signedInEmail = ""
                     }
+                }
                 }
             }
         }
@@ -318,7 +322,8 @@ private fun HomeScreen(tools: List<String>, onCreateContent: (String) -> Unit) {
         Spacer(Modifier.height(18.dp))
         Text("रचनात्मक टूल", color = Gold, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(10.dp))
-        LazyVerticalGrid(columns = GridCells.Fixed(2), modifier = Modifier.weight(1f),
+        LazyVerticalGrid(columns = GridCells.Fixed(2), modifier = Modifier.fillMaxWidth().height(((tools.size + 1) / 2 * 112).dp),
+            userScrollEnabled = false,
             verticalArrangement = Arrangement.spacedBy(10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             gridItems(tools) { tool ->
                 Surface(color = Panel, shape = RoundedCornerShape(14.dp),
@@ -373,7 +378,7 @@ private fun CreateScreen(prompt: String, onPrompt: (String) -> Unit, type: Strin
             localTts.shutdown()
         }
     }
-    Column(Modifier.fillMaxSize().padding(horizontal = 18.dp)) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp)) {
         Text("अपना कंटेंट बनाएँ", color = Gold, fontWeight = FontWeight.Bold, fontSize = 18.sp)
         Text("अपना विचार लिखें और प्रोजेक्ट का ड्राफ्ट बनाएँ।", color = Color.LightGray, fontSize = 12.sp)
         Spacer(Modifier.height(12.dp))
@@ -753,7 +758,7 @@ private fun buildOfflineScript(idea: String): String {
 
 @Composable
 private fun ProjectsScreen(projects: List<String>, cloudBusy: Boolean, cloudNotice: String, onRestore: () -> Unit) {
-    Column(Modifier.fillMaxSize().padding(18.dp)) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp)) {
         Text("मेरे प्रोजेक्ट", color = Gold, fontWeight = FontWeight.Bold, fontSize = 18.sp)
         Spacer(Modifier.height(12.dp))
         OutlinedButton(onClick = onRestore, enabled = !cloudBusy, modifier = Modifier.fillMaxWidth()) {
@@ -761,8 +766,8 @@ private fun ProjectsScreen(projects: List<String>, cloudBusy: Boolean, cloudNoti
         }
         if (cloudNotice.isNotBlank()) Text(cloudNotice, color = Gold, fontSize = 12.sp, modifier = Modifier.padding(vertical = 8.dp))
         if (projects.isEmpty()) Text("Abhi koi project nahi hai. बनाएँ tab se pehla draft banayein.", color = Color.LightGray)
-        else LazyColumn(verticalArrangement = Arrangement.spacedBy(9.dp)) {
-            items(projects) { project ->
+        else Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+            projects.forEach { project ->
                 Surface(color = Panel, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
                     Text(project, color = Color.White, modifier = Modifier.padding(15.dp))
                 }
@@ -773,7 +778,7 @@ private fun ProjectsScreen(projects: List<String>, cloudBusy: Boolean, cloudNoti
 
 @Composable
 private fun ProfileScreen(language: String, count: Int, email: String, onSignOut: () -> Unit) {
-    Column(Modifier.fillMaxSize().padding(18.dp)) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp)) {
         Text("YOUR STUDIO", color = Gold, fontWeight = FontWeight.Bold, fontSize = 18.sp)
         Spacer(Modifier.height(14.dp))
         Surface(color = Panel, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
@@ -805,7 +810,7 @@ private fun AuthScreen(
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var confirm by remember { mutableStateOf("") }
-    Column(Modifier.fillMaxSize().background(Black).padding(24.dp), verticalArrangement = Arrangement.Center) {
+    Column(Modifier.fillMaxSize().background(Black).verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.Center) {
         Text("BILLA BADMAS", color = Gold, fontSize = 28.sp, fontWeight = FontWeight.Black)
         Text("AI STUDIO • CREATE WITHOUT LIMITS", color = Color.LightGray, fontSize = 11.sp)
         Spacer(Modifier.height(28.dp))
