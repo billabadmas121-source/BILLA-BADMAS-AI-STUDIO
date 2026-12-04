@@ -1,20 +1,30 @@
 # BILLA BADMAS AI STUDIO
 **CREATE WITHOUT LIMITS**
 
-Android starter project for the BILLA BADMAS AI STUDIO app.
+Android app scaffold for BILLA BADMAS AI STUDIO.
 
-## Current scaffold
-- Android app (min SDK 26 / Android 8.0+)
-- Jetpack Compose dark black/red/gold dashboard
-- Home, Create, Projects and Profile navigation shell
-- Hindi, English and Hinglish language selector
-- Initial tool tiles for AI Video, Photo, Voice, Script, Characters, Lip Sync, Editing, Templates and enhancement
+## Android
+- Jetpack Compose, min SDK 26 (Android 8.0+)
+- Black / red / gold branded UI
+- Home, Create, Projects and Profile screens
+- Hindi, English and Hinglish selector
+- 720p, 1080p and 4K project settings
+
+## Supabase backend (provisioned)
+- Project region: ap-south-1
+- RLS-protected tables: profiles, projects, generations, assets, support_tickets, coin_transactions
+- Private Storage bucket: user-media
+- Per-user storage folder access policies
+- Auth-user profile auto-provision trigger
+- Client URL and publishable key are injected into Android BuildConfig; no service-role key is shipped in the APK.
 
 ## Build
-Open this repository in Android Studio (latest stable), allow Gradle sync, then run the app on an Android 8.0+ device/emulator.
+Open in Android Studio, sync Gradle, then run on an Android 8.0+ device/emulator. GitHub Actions builds a debug/testing APK.
 
-## Firebase configuration
-For safety, `google-services.json` is intentionally excluded from this public repository. Add the Firebase configuration file locally under `app/google-services.json` after making the repository private. Never commit service-account JSON, private keys, or server secrets.
+## Remaining production integrations
+- Firebase Android SDK / Firebase Auth: pending re-adding the user's google-services.json (the original upload is not currently accessible in the build workspace). Do not commit service-account credentials.
+- Supabase Auth UI/session handling and actual project/media API calls still need to be connected in the app.
+- AI generation requires a secured provider server and configured provider credentials; no provider secrets have been supplied.
+- Payments, signed release APK, production monitoring, full offline editor and human support workflow remain pending.
 
-## Important
-This is an initial UI scaffold, not the finished AI generation product. AI video/photo/voice generation, authentication, cloud storage, payments, credits, admin control room, offline media editor and human support still need implementation and provider/server configuration. Cloud AI generation requires internet; offline editing features can be implemented separately.
+This repository currently builds a test APK. It is not yet a finished production AI generation app.
