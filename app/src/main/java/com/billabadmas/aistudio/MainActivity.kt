@@ -349,6 +349,10 @@ private fun CreateScreen(prompt: String, onPrompt: (String) -> Unit, type: Strin
     var storyNotice by remember { mutableStateOf("") }
     var episodePartScripts by remember { mutableStateOf<List<String>>(emptyList()) }
     var episodeScriptBusy by remember { mutableStateOf(false) }
+    val partVideoIds = remember { mutableStateMapOf<Int, String>() }
+    val partVideoStatuses = remember { mutableStateMapOf<Int, String>() }
+    val partVideoUrls = remember { mutableStateMapOf<Int, String>() }
+    val partVideoBusy = remember { mutableStateMapOf<Int, Boolean>() }
     var voiceNotice by remember { mutableStateOf("") }
     var ttsReady by remember { mutableStateOf(false) }
     var slideshowUris by remember { mutableStateOf<List<Uri>>(emptyList()) }
@@ -429,6 +433,10 @@ private fun CreateScreen(prompt: String, onPrompt: (String) -> Unit, type: Strin
                     requestEpisodeParts(context, selectedStory, episodeGenre, episodeVoiceLanguage, episodeVisualStyle, episodeParts) { parts, detail ->
                         episodeScriptBusy = false
                         episodePartScripts = parts
+                        partVideoIds.clear()
+                        partVideoStatuses.clear()
+                        partVideoUrls.clear()
+                        partVideoBusy.clear()
                         storyNotice = detail
                     }
                 }, enabled = !episodeScriptBusy, modifier = Modifier.fillMaxWidth(),
@@ -440,6 +448,62 @@ private fun CreateScreen(prompt: String, onPrompt: (String) -> Unit, type: Strin
                         Column(Modifier.padding(12.dp)) {
                             Text("PART ${index + 1}", color = Gold, fontWeight = FontWeight.Bold)
                             Text(part, color = Color.White, fontSize = 12.sp)
+                            Spacer(Modifier.height(8.dp))
+                            Button(
+                                onClick = {
+                                    partVideoBusy[index] = true
+                                    partVideoStatuses[index] = "Submitting video request..."
+                                    val videoPrompt = "Create a standalone moving-scene AI short video, not a slideshow. Series: $selectedStory. Genre: $episodeGenre. Episode part ${index + 1} of ${episodePartScripts.size}. Maintain visual continuity, same characters and setting. Voice/dialogue language: $episodeVoiceLanguage. Visual style: $episodeVisualStyle. Scene and action: $part. Show motion, camera movement, character expressions and cinematic sound atmosphere. End with a transition/cliffhanger to the next episode. Generate video only."
+                                    submitAiGenerationRequest(context, "एआई वीडियो", videoPrompt, "720p") { success, id, detail ->
+                                        partVideoBusy[index] = false
+                                        partVideoStatuses[index] = detail
+                                        if (success && id.isNotBlank()) partVideoIds[index] = id
+                                    }
+                                },
+                                enabled = partVideoBusy[index] != true && partVideoIds[index].isNullOrBlank(),
+                                modifier = Modifier.fillMaxWidth(),
+                                colors = ButtonDefaults.buttonColors(containerColor = Red)
+                            ) {
+                                Text(if (partVideoBusy[index] == true) "SUBMITTING PART ${index + 1}..." else "GENERATE PART ${index + 1} AI VIDEO (720p)", color = Color.White)
+                            }
+                            val jobId = partVideoIds[index].orEmpty()
+                            if (jobId.isNotBlank()) {
+                                OutlinedButton(
+                                    onClick = {
+                                        partVideoBusy[index] = true
+                                        checkAiGenerationStatus(context, jobId) { status, url, detail ->
+                                            partVideoBusy[index] = false
+                                            partVideoStatuses[index] = detail
+                                            partVideoStatuses[index] = "$status • $detail"
+                                            if (!url.isNullOrBlank()) partVideoUrls[index] = url
+                                        }
+                                    },
+                                    enabled = partVideoBusy[index] != true && partVideoUrls[index].isNullOrBlank(),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Text(if (partVideoBusy[index] == true) "CHECKING..." else "CHECK PART ${index + 1} VIDEO STATUS", color = Gold)
+                                }
+                            }
+                            val videoUrl = partVideoUrls[index].orEmpty()
+                            if (videoUrl.isNotBlank()) {
+                                Button(
+                                    onClick = {
+                                        partVideoBusy[index] = true
+                                        downloadGeneratedVideoToGallery(context, videoUrl) { _, detail ->
+                                            partVideoBusy[index] = false
+                                            partVideoStatuses[index] = detail
+                                        }
+                                    },
+                                    enabled = partVideoBusy[index] != true,
+                                    modifier = Modifier.fillMaxWidth(),
+                                    colors = ButtonDefaults.buttonColors(containerColor = Gold)
+                                ) {
+                                    Text("DOWNLOAD PART ${index + 1} MP4 TO GALLERY", color = Black)
+                                }
+                            }
+                            partVideoStatuses[index]?.takeIf { it.isNotBlank() }?.let {
+                                Text(it, color = Gold, fontSize = 11.sp)
+                            }
                         }
                     }
                 }
