@@ -174,17 +174,29 @@ fun StudioApp() {
                             }
                         }
                     }, onGenerate = {
-                        if (prompt.isBlank()) generationNotice = "Pehle apna AI prompt likhiye."
+                        val words = prompt.trim().split(Regex("\\s+")).filter { it.isNotBlank() }
+                        if (type == "एआई वीडियो" && words.size != 5) generationNotice = "वीडियो के लिए ठीक 5 शब्द लिखें। अभी ${words.size} शब्द हैं।"
+                        else if (prompt.isBlank()) generationNotice = "Pehle apna AI prompt likhiye."
                         else {
                             generationBusy = true
-                            generationNotice = "Secure AI request submit ho rahi hai..."
-                            submitAiGenerationRequest(context, type, prompt, quality) { success, id, detail ->
+                            generationNotice = "Realistic AI video request submit ho rahi hai..."
+                            val videoPrompt = if (type == "एआई वीडियो") "Create photorealistic live-action cinematic footage based on: ${prompt.trim()}. Real human-like subjects, natural motion, realistic skin and textures, physically accurate lighting, cinematic camera movement, detailed real-world environment, 16:9 landscape, 5 seconds, no cartoon, no slideshow, no text or watermark." else prompt
+                            val outputQuality = if (type == "एआई वीडियो") "720p" else quality
+                            submitAiGenerationRequest(context, type, videoPrompt, outputQuality) { success, id, detail ->
                                 generationBusy = false
                                 generationNotice = detail
                                 if (success) {
                                     generationId = id
                                     generationResultUrl = ""
-                                    projects.add(0, "$type • ${prompt.take(55)} • $quality • queued")
+                                    projects.add(0, "$type • ${prompt.take(55)} • $outputQuality • queued")
+                                    if (type == "एआई वीडियो") {
+                                        generationBusy = true
+                                        pollAndSaveAiVideo(context, id) { status, url, message ->
+                                            generationNotice = message
+                                            if (status == "completed" && !url.isNullOrBlank()) generationResultUrl = url
+                                            if (status == "completed" || status == "failed" || status == "timeout") generationBusy = false
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -456,23 +468,12 @@ private fun CreateScreen(prompt: String, onPrompt: (String) -> Unit, type: Strin
             Spacer(Modifier.height(12.dp))
             Surface(color = Panel, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(14.dp)) {
-                    Text("BILLA BADMAS • FREE OFFLINE VIDEO", color = Gold, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                    Text("ठीक 5 शब्द लिखें। एक बटन से फोन पर 10-second animated graphic video बनेगा और Gallery में save होगा। यह free offline animation है, realistic AI footage नहीं।", color = Color.LightGray, fontSize = 11.sp)
-                    Button(onClick = {
-                        val words = prompt.trim().split(Regex("\\s+")).filter { it.isNotBlank() }
-                        if (words.size != 5) freeVideoNotice = "ठीक 5 शब्द लिखें। अभी ${words.size} शब्द हैं।"
-                        else {
-                            freeVideoBusy = true
-                            freeVideoNotice = "Free video phone par render ho raha hai..."
-                            createFreeAnimatedVideo(context, prompt.trim()) { success, detail ->
-                                freeVideoBusy = false
-                                freeVideoNotice = detail
-                            }
-                        }
-                    }, enabled = !freeVideoBusy, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Gold)) {
-                        Text(if (freeVideoBusy) "VIDEO BAN RAHA HAI..." else "5 WORDS → FREE VIDEO", color = Black)
+                    Text("BILLA BADMAS • REALISTIC AI VIDEO", color = Gold, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                    Text("ठीक 5 शब्द लिखें। एक बटन से realistic AI footage generate होगी और तैयार होने पर अपने-आप Gallery में save होगी। AI provider की free availability/limits पर निर्भर है।", color = Color.LightGray, fontSize = 11.sp)
+                    Button(onClick = onGenerate, enabled = !generationBusy, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Gold)) {
+                        Text(if (generationBusy) "AI VIDEO BAN RAHA HAI..." else "5 WORDS → REALISTIC AI VIDEO", color = Black)
                     }
-                    if (freeVideoNotice.isNotBlank()) Text(freeVideoNotice, color = Gold, fontSize = 11.sp)
+                    if (generationNotice.isNotBlank()) Text(generationNotice, color = Gold, fontSize = 11.sp)
                 }
             }
             Spacer(Modifier.height(12.dp))
@@ -1603,5 +1604,30 @@ private fun requestEpisodeStoryIdeas(context: Context, idea: String, genre: Stri
     }.addOnFailureListener {
         val offlineIdeas = buildOfflineStoryIdeas(idea, genre, language)
         onResult(offlineIdeas, "Login token refresh nahi hua. Ye offline story starters use kar sakte hain.")
+    }
+}
+
+
+private fun pollAndSaveAiVideo(context: Context, id: String, attempt: Int = 0, onUpdate: (String, String?, String) -> Unit) {
+    if (attempt >= 40) {
+        onUpdate("timeout", null, "AI video abhi ready nahi hua. Status button se dobara check karein.")
+        return
+    }
+    checkAiGenerationStatus(context, id) { status, url, detail ->
+        when {
+            status == "completed" && !url.isNullOrBlank() -> {
+                onUpdate("downloading", url, "AI video ready. Gallery mein save ho raha hai...")
+                downloadGeneratedVideoToGallery(context, url) { success, message ->
+                    onUpdate(if (success) "completed" else "failed", url, if (success) "Video Gallery mein save ho gaya." else "Video ready, lekin auto-save fail: $message")
+                }
+            }
+            status == "failed" -> onUpdate("failed", null, detail)
+            else -> {
+                onUpdate("processing", null, "AI video render ho raha hai... ${(attempt + 1) * 15}s • $detail")
+                android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+                    pollAndSaveAiVideo(context, id, attempt + 1, onUpdate)
+                }, 15000L)
+            }
+        }
     }
 }
