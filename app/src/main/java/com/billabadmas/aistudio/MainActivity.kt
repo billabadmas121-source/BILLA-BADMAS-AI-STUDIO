@@ -707,6 +707,14 @@ private fun CreateScreen(prompt: String, onPrompt: (String) -> Unit, type: Strin
         if (type == "Script Writer") {
             Spacer(Modifier.height(10.dp))
             Button(
+                onClick = onGenerate,
+                enabled = prompt.isNotBlank() && !generationBusy,
+                modifier = Modifier.fillMaxWidth(),
+                colors = ButtonDefaults.buttonColors(containerColor = Red)
+            ) { Text(if (generationBusy) "AI SCREENPLAY LIKHI JA RAHI HAI..." else "AI SE FULL SCREENPLAY LIKHEIN", color = Color.White) }
+            if (generationNotice.isNotBlank()) Text(generationNotice, color = Gold, fontSize = 12.sp)
+            Spacer(Modifier.height(8.dp))
+            Button(
                 onClick = { offlineScript = buildOfflineScript(prompt) },
                 enabled = prompt.isNotBlank(),
                 modifier = Modifier.fillMaxWidth(),
@@ -1310,7 +1318,13 @@ private fun submitAiGenerationRequest(
                 val message = data.optString("message").ifBlank {
                     data.optString("detail").ifBlank { data.optString("error").ifBlank { "HTTP $code" } }
                 }
-                if (type == "एआई फोटो" && code in 200..299 && data.optBoolean("generated") &&
+                if (type == "Script Writer" && code in 200..299 && data.optBoolean("generated") &&
+                    data.optString("text").isNotBlank()) {
+                    val screenplay = data.optString("text")
+                    android.os.Handler(android.os.Looper.getMainLooper()).post {
+                        onResult(true, "", "AI screenplay ready:\\n\\n$screenplay")
+                    }
+                } else if (type == "एआई फोटो" && code in 200..299 && data.optBoolean("generated") &&
                     data.optString("image_base64").isNotBlank()) {
                     val saved = saveGeneratedImageToGallery(context, data.optString("image_base64"), data.optString("mime_type", "image/png"))
                     val display = if (saved) "AI photo generate hokar Gallery/Pictures/BillaBadmas mein save ho gayi."
