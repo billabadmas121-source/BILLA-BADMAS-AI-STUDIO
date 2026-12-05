@@ -960,135 +960,78 @@ private fun AuthScreen(
 }
 
 
-private fun syncDraftToSupabase(
-    context: Context,
-    projectType: String,
-    prompt: String,
-    quality: String,
-    onResult: (Boolean, String) -> Unit
+private fun callFirebaseData(
+    payload: JSONObject,
+    onResult: (Int, JSONObject) -> Unit
 ) {
     val user = FirebaseAuth.getInstance().currentUser
-    if (user == null) {
-        onResult(false, "Login required")
-        return
-    }
+    if (user == null) { onResult(401, JSONObject().put("message", "Login required")); return }
     user.getIdToken(true).addOnSuccessListener { tokenResult ->
         val token = tokenResult.token
-        if (token.isNullOrBlank()) {
-            onResult(false, "Firebase token missing")
-            return@addOnSuccessListener
-        }
+        if (token.isNullOrBlank()) { onResult(401, JSONObject().put("message", "Firebase token missing")); return@addOnSuccessListener }
         Thread {
             var connection: HttpURLConnection? = null
             try {
-                val url = URL("${BuildConfig.SUPABASE_URL}/rest/v1/firebase_projects")
-                connection = (url.openConnection() as HttpURLConnection).apply {
-                    requestMethod = "POST"
-                    connectTimeout = 15000
-                    readTimeout = 15000
-                    doOutput = true
+                connection = (URL("${BuildConfig.SUPABASE_URL}/functions/v1/firebase-data").openConnection() as HttpURLConnection).apply {
+                    requestMethod = "POST"; connectTimeout = 20000; readTimeout = 90000; doOutput = true
                     setRequestProperty("apikey", BuildConfig.SUPABASE_PUBLISHABLE_KEY)
                     setRequestProperty("Authorization", "Bearer $token")
                     setRequestProperty("Content-Type", "application/json")
-                    setRequestProperty("Prefer", "return=minimal")
                 }
-                val body = JSONObject().apply {
-                    put("user_uid", user.uid)
-                    put("title", prompt.take(120))
-                    put("project_type", projectType)
-                    put("status", "draft")
-                    put("settings", JSONObject().put("prompt", prompt).put("quality", quality))
-                }.toString()
-                OutputStreamWriter(connection.outputStream, Charsets.UTF_8).use { it.write(body) }
+                OutputStreamWriter(connection.outputStream, Charsets.UTF_8).use { it.write(payload.toString()) }
                 val code = connection.responseCode
-                if (code in 200..299) {
-                    android.os.Handler(android.os.Looper.getMainLooper()).post {
-                        onResult(true, "Synced")
-                    }
-                } else {
-                    val errorText = connection.errorStream?.bufferedReader()?.use { it.readText() }.orEmpty()
-                    android.os.Handler(android.os.Looper.getMainLooper()).post {
-                        onResult(false, "HTTP $code ${errorText.take(160)}")
-                    }
-                }
+                val raw = (if (code in 200..299) connection.inputStream else connection.errorStream)?.bufferedReader()?.use { it.readText() }.orEmpty()
+                val data = try { JSONObject(raw) } catch (_: Exception) { JSONObject().put("message", raw.take(300)) }
+                android.os.Handler(android.os.Looper.getMainLooper()).post { onResult(code, data) }
             } catch (e: Exception) {
                 android.os.Handler(android.os.Looper.getMainLooper()).post {
-                    onResult(false, e.localizedMessage ?: "Network error")
+                    onResult(0, JSONObject().put("message", e.localizedMessage ?: "Network error"))
                 }
-            } finally {
-                connection?.disconnect()
-            }
+            } finally { connection?.disconnect() }
         }.start()
-    }.addOnFailureListener { error ->
-        onResult(false, error.localizedMessage ?: "Firebase token error")
+    }.addOnFailureListener {
+        onResult(401, JSONObject().put("message", it.localizedMessage ?: "Firebase token error"))
+    }
+}
+
+
+private fun syncDraftToSupabase(
+    context: Context, projectType: String, prompt: String, quality: String,
+    onResult: (Boolean, String) -> Unit
+) {
+    val payload = JSONObject().apply {
+        put("action", "draft_save"); put("title", prompt.take(120))
+        put("project_type", projectType); put("prompt", prompt); put("quality", quality)
+    }
+    callFirebaseData(payload) { code, data ->
+        val ok = code in 200..299 && data.optBoolean("success")
+        onResult(ok, if (ok) "Synced" else data.optString("message").ifBlank { data.optString("detail").ifBlank { "HTTP $code" } })
     }
 }
 
 
 private var restoredItemsCache: List<String> = emptyList()
 
+
 private fun restoreDraftsFromSupabase(onResult: (Boolean, Int, String) -> Unit) {
-    val user = FirebaseAuth.getInstance().currentUser
-    if (user == null) {
-        onResult(false, 0, "Login required")
-        return
-    }
-    user.getIdToken(true).addOnSuccessListener { tokenResult ->
-        val token = tokenResult.token
-        if (token.isNullOrBlank()) {
-            onResult(false, 0, "Firebase token missing")
-            return@addOnSuccessListener
-        }
-        Thread {
-            var connection: HttpURLConnection? = null
-            try {
-                val endpoint = "${BuildConfig.SUPABASE_URL}/rest/v1/firebase_projects?select=title,project_type,settings&order=created_at.desc"
-                connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
-                    requestMethod = "GET"
-                    connectTimeout = 15000
-                    readTimeout = 15000
-                    setRequestProperty("apikey", BuildConfig.SUPABASE_PUBLISHABLE_KEY)
-                    setRequestProperty("Authorization", "Bearer $token")
-                    setRequestProperty("Accept", "application/json")
-                }
-                val code = connection.responseCode
-                if (code in 200..299) {
-                    val response = connection.inputStream.bufferedReader().use { it.readText() }
-                    val array = JSONArray(response)
-                    val items = mutableListOf<String>()
-                    for (i in 0 until array.length()) {
-                        val row = array.getJSONObject(i)
-                        val title = row.optString("title", "Untitled")
-                        val projectType = row.optString("project_type", "एआई वीडियो")
-                        val settings = row.optJSONObject("settings") ?: JSONObject()
-                        val quality = settings.optString("quality", "1080p")
-                        items.add("$projectType • ${title.take(55)} • $quality")
-                    }
-                    restoredItemsCache = items
-                    android.os.Handler(android.os.Looper.getMainLooper()).post {
-                        onResult(true, items.size, "Restored")
-                    }
-                } else {
-                    val errorText = connection.errorStream?.bufferedReader()?.use { it.readText() }.orEmpty()
-                    android.os.Handler(android.os.Looper.getMainLooper()).post {
-                        onResult(false, 0, "HTTP $code ${errorText.take(140)}")
-                    }
-                }
-            } catch (e: Exception) {
-                android.os.Handler(android.os.Looper.getMainLooper()).post {
-                    onResult(false, 0, e.localizedMessage ?: "Network error")
-                }
-            } finally {
-                connection?.disconnect()
+    callFirebaseData(JSONObject().put("action", "draft_list")) { code, data ->
+        if (code in 200..299 && data.optBoolean("success")) {
+            val array = data.optJSONArray("items") ?: JSONArray()
+            val items = mutableListOf<String>()
+            for (i in 0 until array.length()) {
+                val row = array.optJSONObject(i) ?: continue
+                val title = row.optString("title", "Untitled")
+                val projectType = row.optString("project_type", "Project")
+                val settings = row.optJSONObject("settings") ?: JSONObject()
+                items.add("$projectType • ${title.take(55)} • ${settings.optString("quality", "1080p")}")
             }
-        }.start()
-    }.addOnFailureListener { error ->
-        onResult(false, 0, error.localizedMessage ?: "Firebase token error")
+            restoredItemsCache = items
+            onResult(true, items.size, "Cloud drafts restored.")
+        } else onResult(false, 0, data.optString("message").ifBlank { data.optString("detail").ifBlank { "HTTP $code" } })
     }
 }
 
 
-@Composable
 private fun SupportScreen(onSubmit: (String, String, (Boolean, String) -> Unit) -> Unit) {
     var subject by remember { mutableStateOf("") }
     var message by remember { mutableStateOf("") }
@@ -1121,45 +1064,19 @@ private fun SupportScreen(onSubmit: (String, String, (Boolean, String) -> Unit) 
 }
 
 private fun submitSupportTicket(subject: String, message: String, onResult: (Boolean, String) -> Unit) {
-    val user = FirebaseAuth.getInstance().currentUser
-    if (user == null) { onResult(false, "Login required"); return }
-    if (subject.length < 3 || message.length < 10) { onResult(false, "विषय/message too short"); return }
-    user.getIdToken(true).addOnSuccessListener { tokenResult ->
-        val token = tokenResult.token
-        if (token.isNullOrBlank()) { onResult(false, "Firebase token missing"); return@addOnSuccessListener }
-        Thread {
-            var connection: HttpURLConnection? = null
-            try {
-                val endpoint = "${BuildConfig.SUPABASE_URL}/rest/v1/firebase_support_tickets"
-                connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
-                    requestMethod = "POST"
-                    connectTimeout = 15000
-                    readTimeout = 15000
-                    doOutput = true
-                    setRequestProperty("apikey", BuildConfig.SUPABASE_PUBLISHABLE_KEY)
-                    setRequestProperty("Authorization", "Bearer $token")
-                    setRequestProperty("Content-Type", "application/json")
-                    setRequestProperty("Prefer", "return=minimal")
-                }
-                val body = JSONObject().apply {
-                    put("user_uid", user.uid)
-                    put("subject", subject)
-                    put("message", message)
-                    put("status", "open")
-                }.toString()
-                OutputStreamWriter(connection.outputStream, Charsets.UTF_8).use { it.write(body) }
-                val code = connection.responseCode
-                val detail = if (code in 200..299) "Submitted" else "HTTP $code " + (connection.errorStream?.bufferedReader()?.use { it.readText() }.orEmpty().take(120))
-                android.os.Handler(android.os.Looper.getMainLooper()).post { onResult(code in 200..299, detail) }
-            } catch (e: Exception) {
-                android.os.Handler(android.os.Looper.getMainLooper()).post { onResult(false, e.localizedMessage ?: "Network error") }
-            } finally { connection?.disconnect() }
-        }.start()
-    }.addOnFailureListener { onResult(false, it.localizedMessage ?: "Firebase token error") }
+    if (subject.trim().length < 3 || message.trim().length < 10) {
+        onResult(false, "विषय कम से कम 3 और message कम से कम 10 अक्षर का होना चाहिए.")
+        return
+    }
+    val payload = JSONObject().put("action", "support_submit")
+        .put("subject", subject.trim()).put("message", message.trim())
+    callFirebaseData(payload) { code, data ->
+        val ok = code in 200..299 && data.optBoolean("success")
+        onResult(ok, if (ok) "Support request submit ho gayi." else data.optString("message").ifBlank { data.optString("detail").ifBlank { "HTTP $code" } })
+    }
 }
 
 
-@Composable
 private fun MediaScreen(onUpload: (Uri, (Boolean, String) -> Unit) -> Unit) {
     var busy by remember { mutableStateOf(false) }
     var notice by remember { mutableStateOf("Images, audio aur videos ko private cloud storage mein upload karein.") }
@@ -1195,61 +1112,35 @@ private fun MediaScreen(onUpload: (Uri, (Boolean, String) -> Unit) -> Unit) {
 }
 
 private fun uploadMediaToSupabase(context: Context, uri: Uri, onResult: (Boolean, String) -> Unit) {
-    val user = FirebaseAuth.getInstance().currentUser
-    if (user == null) { onResult(false, "Login required"); return }
     val mime = context.contentResolver.getType(uri) ?: "application/octet-stream"
-    if (!(mime.startsWith("image/") || mime.startsWith("video/") || mime.startsWith("audio/"))) {
-        onResult(false, "Only image, video and audio files are allowed")
-        return
-    }
-    user.getIdToken(true).addOnSuccessListener { tokenResult ->
-        val token = tokenResult.token
-        if (token.isNullOrBlank()) { onResult(false, "Firebase token missing"); return@addOnSuccessListener }
-        Thread {
-            var connection: HttpURLConnection? = null
-            try {
-                val bytes = context.contentResolver.openInputStream(uri)?.use { input ->
-                    val out = java.io.ByteArrayOutputStream()
-                    val buffer = ByteArray(8192)
-                    var total = 0
-                    while (true) {
-                        val count = input.read(buffer)
-                        if (count < 0) break
-                        total += count
-                        if (total > 50 * 1024 * 1024) throw IllegalArgumentException("File exceeds 50 MB limit")
-                        out.write(buffer, 0, count)
-                    }
-                    out.toByteArray()
-                } ?: throw IllegalStateException("Could not read selected file")
-                val extension = when (mime) {
-                    "image/jpeg" -> "jpg"; "image/png" -> "png"; "image/webp" -> "webp"
-                    "video/mp4" -> "mp4"; "audio/mpeg" -> "mp3"; "audio/wav" -> "wav"
-                    else -> mime.substringAfter("/", "bin").replace(Regex("[^A-Za-z0-9]"), "").take(8).ifBlank { "bin" }
+    val allowed = listOf("image/jpeg", "image/png", "image/webp", "video/mp4", "audio/mpeg", "audio/wav")
+    if (mime !in allowed) { onResult(false, "Unsupported file type: $mime"); return }
+    Thread {
+        try {
+            val bytes = context.contentResolver.openInputStream(uri)?.use { input ->
+                val out = java.io.ByteArrayOutputStream()
+                val buffer = ByteArray(8192)
+                var total = 0
+                while (true) {
+                    val count = input.read(buffer)
+                    if (count < 0) break
+                    total += count
+                    if (total > 4 * 1024 * 1024) throw IllegalArgumentException("Maximum upload size is 4 MB for secure cloud upload.")
+                    out.write(buffer, 0, count)
                 }
-                val objectName = "${user.uid}/${System.currentTimeMillis()}.$extension"
-                val endpoint = "${BuildConfig.SUPABASE_URL}/storage/v1/object/user-media/" +
-                    java.net.URLEncoder.encode(objectName, "UTF-8").replace("+", "%20").replace("%2F", "/")
-                connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
-                    requestMethod = "POST"
-                    connectTimeout = 20000
-                    readTimeout = 60000
-                    doOutput = true
-                    setFixedLengthStreamingMode(bytes.size)
-                    setRequestProperty("apikey", BuildConfig.SUPABASE_PUBLISHABLE_KEY)
-                    setRequestProperty("Authorization", "Bearer $token")
-                    setRequestProperty("Content-Type", mime)
-                    setRequestProperty("x-upsert", "false")
-                }
-                connection.outputStream.use { it.write(bytes) }
-                val code = connection.responseCode
-                val response = if (code in 200..299) "Private file saved (${bytes.size / 1024} KB)" else
-                    "HTTP $code " + (connection.errorStream?.bufferedReader()?.use { it.readText() }.orEmpty().take(160))
-                android.os.Handler(android.os.Looper.getMainLooper()).post { onResult(code in 200..299, response) }
-            } catch (e: Exception) {
-                android.os.Handler(android.os.Looper.getMainLooper()).post { onResult(false, e.localizedMessage ?: "Upload error") }
-            } finally { connection?.disconnect() }
-        }.start()
-    }.addOnFailureListener { onResult(false, it.localizedMessage ?: "Firebase token error") }
+                out.toByteArray()
+            } ?: throw IllegalStateException("Selected file could not be opened.")
+            val payload = JSONObject().put("action", "media_upload")
+                .put("mime_type", mime)
+                .put("file_base64", android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP))
+            callFirebaseData(payload) { code, data ->
+                val ok = code in 200..299 && data.optBoolean("success")
+                onResult(ok, if (ok) "Private file cloud mein save ho gayi (${bytes.size / 1024} KB)." else data.optString("message").ifBlank { data.optString("detail").ifBlank { "HTTP $code" } })
+            }
+        } catch (e: Exception) {
+            android.os.Handler(android.os.Looper.getMainLooper()).post { onResult(false, e.localizedMessage ?: "Upload error") }
+        }
+    }.start()
 }
 
 
