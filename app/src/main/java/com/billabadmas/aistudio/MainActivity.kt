@@ -654,7 +654,12 @@ private fun CreateScreen(prompt: String, onPrompt: (String) -> Unit, type: Strin
                 Text("NEXT • SETTINGS CONFIRM", color = Color.White)
             }
         }
-        Text("OUTPUT QUALITY", color = Gold, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+        Text("OUTPUT / DRAFT QUALITY", color = Gold, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+        if (type == "एआई वीडियो") {
+            Text("Current AI video provider output is fixed at 720p. 1080p and 4K rendering are not enabled yet.", color = Color.LightGray, fontSize = 11.sp)
+        } else if (type == "एआई फोटो") {
+            Text("AI Photo currently returns a square image up to 1024 × 1024 pixels; 4K image output is not enabled.", color = Color.LightGray, fontSize = 11.sp)
+        }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf("720p", "1080p", "4K").forEach {
                 FilterChip(selected = quality == it, onClick = { onQuality(it) }, label = { Text(it) })
@@ -666,14 +671,14 @@ private fun CreateScreen(prompt: String, onPrompt: (String) -> Unit, type: Strin
         }
         if (notice.isNotBlank()) Text(notice, color = Gold, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
         Spacer(Modifier.height(8.dp))
-        if (type != "Script Writer") {
+        if (type != "Script Writer" && type != "एआई वीडियो" && type != "एआई आवाज़") {
             Button(onClick = onGenerate, enabled = !generationBusy, modifier = Modifier.fillMaxWidth(),
                 colors = ButtonDefaults.buttonColors(containerColor = Gold)) {
-                Text(if (generationBusy) "SUBMITTING AI REQUEST..." else "SUBMIT AI GENERATION REQUEST", color = Black)
+                Text(if (generationBusy) "SUBMITTING AI REQUEST..." else "GENERATE AI PHOTO", color = Black)
             }
             if (generationNotice.isNotBlank()) Text(generationNotice, color = Gold, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
         }
-        if (generationId.isNotBlank() && type != "Script Writer") {
+        if (generationId.isNotBlank() && type == "एआई वीडियो") {
             Spacer(Modifier.height(8.dp))
             OutlinedButton(onClick = onCheckStatus, enabled = !generationBusy, modifier = Modifier.fillMaxWidth()) {
                 Text(if (generationBusy) "CHECKING..." else "CHECK GENERATION STATUS", color = Gold)
@@ -912,7 +917,7 @@ private fun ProfileScreen(language: String, count: Int, email: String, onSignOut
             }
         }
         Spacer(Modifier.height(12.dp))
-        Text("Offline drafts are stored on this device. Cloud sync and AI generation still need their secure service integration.", color = Color.Gray, fontSize = 12.sp)
+        Text("Device drafts are stored locally. Cloud drafts, support tickets and private media use Firebase-verified Supabase access. AI tools depend on provider credentials, availability and usage limits.", color = Color.Gray, fontSize = 12.sp)
         Spacer(Modifier.height(12.dp))
         OutlinedButton(onClick = onSignOut) { Text("SIGN OUT", color = Gold) }
     }
