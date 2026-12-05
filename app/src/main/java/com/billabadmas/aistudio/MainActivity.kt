@@ -1032,6 +1032,7 @@ private fun restoreDraftsFromSupabase(onResult: (Boolean, Int, String) -> Unit) 
 }
 
 
+@Composable
 private fun SupportScreen(onSubmit: (String, String, (Boolean, String) -> Unit) -> Unit) {
     var subject by remember { mutableStateOf("") }
     var message by remember { mutableStateOf("") }
@@ -1077,6 +1078,7 @@ private fun submitSupportTicket(subject: String, message: String, onResult: (Boo
 }
 
 
+@Composable
 private fun MediaScreen(onUpload: (Uri, (Boolean, String) -> Unit) -> Unit) {
     var busy by remember { mutableStateOf(false) }
     var notice by remember { mutableStateOf("Images, audio aur videos ko private cloud storage mein upload karein.") }
@@ -1098,7 +1100,7 @@ private fun MediaScreen(onUpload: (Uri, (Boolean, String) -> Unit) -> Unit) {
             Column(Modifier.padding(18.dp)) {
                 Text("फोटो / वीडियो / ऑडियो अपलोड करें", color = Gold, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.height(8.dp))
-                Text("Maximum 50 MB per file in this first upload flow.", color = Color.LightGray, fontSize = 12.sp)
+                Text("Maximum 4 MB per file for secure cloud upload.", color = Color.LightGray, fontSize = 12.sp)
                 Spacer(Modifier.height(14.dp))
                 Button(onClick = { picker.launch("*/*") }, enabled = !busy, modifier = Modifier.fillMaxWidth(),
                     colors = ButtonDefaults.buttonColors(containerColor = Red)) {
