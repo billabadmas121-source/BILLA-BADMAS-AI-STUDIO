@@ -118,7 +118,7 @@ fun StudioApp() {
             }
         }
     }
-    val tools = listOf("एआई वीडियो", "एआई फोटो", "एआई आवाज़", "Script Writer", "AI Characters", "Lip Sync", "AI Editing", "Templates", "Quality Enhance", "Sound Studio")
+    val tools = listOf("एआई वीडियो", "एआई फोटो", "एआई आवाज़", "Script Writer")
 
     MaterialTheme(colorScheme = darkColorScheme(primary = Gold, background = Black, surface = Panel)) {
         if (signedInEmail.isBlank()) {
@@ -205,6 +205,9 @@ fun StudioApp() {
                         val words = prompt.trim().split(Regex("\\s+")).filter { it.isNotBlank() }
                         if (type == "एआई वीडियो" && words.size != 5) generationNotice = "वीडियो के लिए ठीक 5 शब्द लिखें। अभी ${words.size} शब्द हैं।"
                         else if (prompt.isBlank()) generationNotice = "Pehle apna AI prompt likhiye."
+                        else if (type == "एआई आवाज़") {
+                            generationNotice = "AI Voice ke liye neeche PLAY VOICE button use karein. Yeh phone ke installed Hindi/English voice engine par offline chalta hai; cloud voice cloning abhi enabled nahi hai."
+                        }
                         else {
                             generationBusy = true
                             generationNotice = "Realistic AI video request submit ho rahi hai..."
@@ -1242,6 +1245,32 @@ private fun uploadMediaToSupabase(context: Context, uri: Uri, onResult: (Boolean
 }
 
 
+private fun saveGeneratedImageToGallery(context: Context, encoded: String, mimeType: String): Boolean {
+    return try {
+        val bytes = android.util.Base64.decode(encoded, android.util.Base64.DEFAULT)
+        if (bytes.isEmpty() || bytes.size > 20 * 1024 * 1024) return false
+        val extension = if (mimeType.contains("jpeg", true)) "jpg" else "png"
+        val values = ContentValues().apply {
+            put(MediaStore.Images.Media.DISPLAY_NAME, "BillaBadmas_AI_" + System.currentTimeMillis() + ".$extension")
+            put(MediaStore.Images.Media.MIME_TYPE, if (extension == "jpg") "image/jpeg" else "image/png")
+            if (Build.VERSION.SDK_INT >= 29) {
+                put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/BillaBadmas")
+                put(MediaStore.Images.Media.IS_PENDING, 1)
+            }
+        }
+        val uri = context.contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
+            ?: return false
+        context.contentResolver.openOutputStream(uri)?.use { it.write(bytes) } ?: return false
+        if (Build.VERSION.SDK_INT >= 29) {
+            context.contentResolver.update(uri, ContentValues().apply {
+                put(MediaStore.Images.Media.IS_PENDING, 0)
+            }, null, null)
+        }
+        true
+    } catch (_: Exception) { false }
+}
+
+
 private fun submitAiGenerationRequest(
     context: Context,
     type: String,
@@ -1281,10 +1310,19 @@ private fun submitAiGenerationRequest(
                 val message = data.optString("message").ifBlank {
                     data.optString("detail").ifBlank { data.optString("error").ifBlank { "HTTP $code" } }
                 }
-                val success = code == 202
-                val display = if (success) "FREE AGNES AI VIDEO (720p) queued: ${data.optString("status")}. $message" else "AI request failed: $message"
-                val id = data.optString("id")
-                android.os.Handler(android.os.Looper.getMainLooper()).post { onResult(success, id, display) }
+                if (type == "एआई फोटो" && code in 200..299 && data.optBoolean("generated") &&
+                    data.optString("image_base64").isNotBlank()) {
+                    val saved = saveGeneratedImageToGallery(context, data.optString("image_base64"), data.optString("mime_type", "image/png"))
+                    val display = if (saved) "AI photo generate hokar Gallery/Pictures/BillaBadmas mein save ho gayi."
+                        else "AI photo generate hui, lekin Gallery mein save nahi ho saki. Storage space check karein."
+                    android.os.Handler(android.os.Looper.getMainLooper()).post { onResult(saved, "", display) }
+                } else {
+                    val success = type == "एआई वीडियो" && code == 202 && data.optString("id").isNotBlank()
+                    val display = if (success) "Agnes AI video request queue mein submit ho gayi (720p). $message"
+                        else "AI request failed: $message"
+                    val id = data.optString("id")
+                    android.os.Handler(android.os.Looper.getMainLooper()).post { onResult(success, id, display) }
+                }
             } catch (e: Exception) {
                 android.os.Handler(android.os.Looper.getMainLooper()).post {
                     onResult(false, "", e.localizedMessage ?: "Network error")
