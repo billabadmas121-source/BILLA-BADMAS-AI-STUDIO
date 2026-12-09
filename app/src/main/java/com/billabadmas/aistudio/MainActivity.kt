@@ -1888,8 +1888,7 @@ private fun inferMusicMood(story: String): String {
     }
 }
 
-@Composable
-private fun StoryThemeScreen(story: String, onBack: () -> Unit) {
+@androidx.compose.runtime.Composable private fun StoryThemeScreen(story: String, onBack: () -> Unit) {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("billa_studio", Context.MODE_PRIVATE) }
     var visualStyle by remember { mutableStateOf(prefs.getString("story_visual_style", "Cinematic Realistic").orEmpty()) }
