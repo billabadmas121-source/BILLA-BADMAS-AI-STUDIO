@@ -190,7 +190,24 @@ fun StudioApp() {
                                 context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(updateUrl)))
                             }.onFailure { updateNotice = "Update link open nahi hua." }
                         }
-                        HomeScreen(tools) { type = it; tab = "बनाएँ" }
+                        HomeScreen(tools, projects, cloudBusy, cloudNotice, {
+                            cloudBusy = true
+                            cloudNotice = "Cloud drafts load ho rahe hain..."
+                            restoreDraftsFromSupabase { success, restored, detail ->
+                                cloudBusy = false
+                                cloudNotice = if (success) restored.toString() + " cloud draft(s) restore hue." else "Cloud restore pending: " + detail
+                                if (success && restored > 0) {
+                                    val stored = context.getSharedPreferences("billa_studio", Context.MODE_PRIVATE).getString("projects", "[]") ?: "[]"
+                                    val merged = JSONArray(stored)
+                                    val seen = mutableSetOf<String>()
+                                    for (i in 0 until merged.length()) seen.add(merged.optString(i))
+                                    restoredItemsCache.forEach { item -> if (seen.add(item)) projects.add(0, item) }
+                                    val out = JSONArray()
+                                    projects.forEach { out.put(it) }
+                                    context.getSharedPreferences("billa_studio", Context.MODE_PRIVATE).edit().putString("projects", out.toString()).apply()
+                                }
+                            }
+                        }) { type = it; tab = "बनाएँ" }
                     }
                     "बनाएँ" -> CreateScreen(prompt, { prompt = it }, type, { type = it }, quality, { quality = it }, notice, generationNotice, generationBusy, generationId, generationResultUrl, {
                         if (prompt.isBlank()) notice = "Pehle apna idea likhiye."
@@ -413,7 +430,7 @@ private fun Header(language: String, onLanguage: (String) -> Unit) {
 }
 
 @Composable
-private fun HomeScreen(tools: List<String>, onCreateContent: (String) -> Unit) {
+private fun HomeScreen(tools: List<String>, projects: List<String>, cloudBusy: Boolean, cloudNotice: String, onRestore: () -> Unit, onCreateContent: (String) -> Unit) {
     Column(Modifier.fillMaxSize().padding(horizontal = 18.dp)) {
         Surface(color = Panel, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(18.dp)) {
@@ -423,6 +440,24 @@ private fun HomeScreen(tools: List<String>, onCreateContent: (String) -> Unit) {
                 Button(onClick = { onCreateContent("एआई वीडियो") }, colors = ButtonDefaults.buttonColors(containerColor = Red)) {
                     Text("बनाना शुरू करें", color = Color.White)
                 }
+            }
+        }
+        Spacer(Modifier.height(16.dp))
+        Surface(color = Panel, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(15.dp)) {
+                Text("आपके सभी ड्राफ्ट", color = Gold, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                Text("इस स्क्रीन पर Device और Supabase Cloud के सेव किए हुए ड्राफ्ट देखें।", color = Color.LightGray, fontSize = 11.sp)
+                Spacer(Modifier.height(8.dp))
+                OutlinedButton(onClick = onRestore, enabled = !cloudBusy, modifier = Modifier.fillMaxWidth()) {
+                    Text(if (cloudBusy) "CLOUD DRAFTS लोड हो रहे हैं..." else "DEVICE + CLOUD REFRESH / SYNC", color = Gold)
+                }
+                if (cloudNotice.isNotBlank()) Text(cloudNotice, color = Gold, fontSize = 11.sp, modifier = Modifier.padding(vertical = 5.dp))
+                Text("DEVICE DRAFTS (" + projects.size + ")", color = Gold, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                if (projects.isEmpty()) Text("अभी Device पर कोई draft नहीं है।", color = Color.LightGray, fontSize = 12.sp)
+                else projects.take(8).forEach { item -> Text("• " + item, color = Color.White, fontSize = 12.sp, modifier = Modifier.padding(vertical = 3.dp)) }
+                if (projects.size > 8) Text("+ " + (projects.size - 8) + " और drafts — Projects टैब में देखें", color = Color.Gray, fontSize = 11.sp)
+                Text("CLOUD DRAFTS", color = Gold, fontWeight = FontWeight.Bold, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
+                Text(if (cloudNotice.contains("restore", true) || cloudNotice.contains("cloud", true)) cloudNotice else "Cloud drafts देखने के लिए ऊपर Refresh / Sync दबाएँ.", color = Color.LightGray, fontSize = 11.sp)
             }
         }
         Spacer(Modifier.height(18.dp))
