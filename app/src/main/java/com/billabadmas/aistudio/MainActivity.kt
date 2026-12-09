@@ -442,6 +442,9 @@ private fun CreateScreen(prompt: String, onPrompt: (String) -> Unit, type: Strin
                          quality: String, onQuality: (String) -> Unit, notice: String, generationNotice: String, generationBusy: Boolean, generationId: String, generationResultUrl: String, onSave: () -> Unit, onGenerate: () -> Unit, onCheckStatus: () -> Unit) {
     val context = LocalContext.current
     var freeVideoBusy by remember { mutableStateOf(false) }
+    var socialPlatform by remember { mutableStateOf("YouTube Shorts") }
+    var socialCaption by remember { mutableStateOf("") }
+    var socialHashtags by remember { mutableStateOf("") }
     var freeVideoNotice by remember { mutableStateOf("") }
     var offlineScript by remember { mutableStateOf("") }
     var episodeGenre by remember { mutableStateOf("गाँव की कहानी") }
@@ -494,6 +497,50 @@ private fun CreateScreen(prompt: String, onPrompt: (String) -> Unit, type: Strin
             placeholder = { Text("उदाहरण: एक रॉयल गैंगस्टर बिल्ली की सिनेमाई कहानी...") },
             colors = OutlinedTextFieldDefaults.colors(focusedTextColor = Color.White, unfocusedTextColor = Color.White,
                 focusedBorderColor = Gold, unfocusedBorderColor = Color.Gray, cursorColor = Gold))
+        Surface(color = Panel, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(14.dp)) {
+                Text("SOCIAL MEDIA CAPTION STUDIO", color = Gold, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                Text("अपने आइडिया से पोस्ट कैप्शन और हैशटैग तैयार करें — यह फीचर ऑफलाइन भी काम करता है।", color = Color.LightGray, fontSize = 11.sp)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf("YouTube Shorts", "Instagram", "Facebook").forEach { platform ->
+                        FilterChip(selected = socialPlatform == platform, onClick = { socialPlatform = platform },
+                            label = { Text(platform, fontSize = 10.sp) })
+                    }
+                }
+                Button(onClick = {
+                    val seed = prompt.trim()
+                    if (seed.isBlank()) {
+                        socialCaption = "पहले ऊपर अपना वीडियो या पोस्ट का आइडिया लिखें।"
+                        socialHashtags = ""
+                    } else {
+                        val cleanWords = seed.split(Regex("\\s+")).map {
+                            it.lowercase().replace(Regex("[^\\p{L}\\p{N}]"), "")
+                        }.filter { it.length > 2 }.distinct().take(7)
+                        val tags = (cleanWords + listOf("BillaBadmas", "AIStudio", "Trending")).distinct()
+                            .take(10).joinToString(" ") { "#$it" }
+                        socialCaption = when (socialPlatform) {
+                            "Instagram" -> "$seed\\n\\n✨ ऐसी ही शानदार क्रिएशन के लिए जुड़े रहें!\\nआपको यह पोस्ट कैसी लगी? कमेंट में बताइए।"
+                            "Facebook" -> "$seed\\n\\nअपनी राय कमेंट में जरूर बताएं और दोस्तों के साथ शेयर करें।"
+                            else -> "$seed\\n\\n🔥 वीडियो पसंद आए तो LIKE, SHARE और SUBSCRIBE करें!"
+                        }
+                        socialHashtags = tags
+                    }
+                }, enabled = prompt.isNotBlank(), modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.buttonColors(containerColor = Gold)) {
+                    Text("CAPTION + HASHTAGS बनाएँ", color = Black)
+                }
+                if (socialCaption.isNotBlank()) {
+                    Text(socialCaption, color = Color.White, fontSize = 12.sp)
+                    Text(socialHashtags, color = Gold, fontSize = 12.sp)
+                    OutlinedButton(onClick = {
+                        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                        clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Billa Badmas social caption", "$socialCaption\\n\\n$socialHashtags"))
+                    }, modifier = Modifier.fillMaxWidth()) {
+                        Text("कैप्शन और हैशटैग कॉपी करें", color = Gold)
+                    }
+                }
+            }
+        }
         Spacer(Modifier.height(10.dp))
         if (type == "एआई वीडियो") {
             Spacer(Modifier.height(12.dp))
