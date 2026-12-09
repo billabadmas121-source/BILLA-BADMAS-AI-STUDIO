@@ -83,8 +83,13 @@ fun StudioApp() {
     var tab by remember { mutableStateOf("होम") }
     var language by remember { mutableStateOf("हिन्दी") }
     var prompt by remember { mutableStateOf("") }
-    var storyDraft by remember { mutableStateOf("") }
+    var storyDraft by remember { mutableStateOf(context.getSharedPreferences("billa_studio", Context.MODE_PRIVATE).getString("story_draft", "").orEmpty()) }
     var storyStepNotice by remember { mutableStateOf("") }
+    var storySaved by remember { mutableStateOf(false) }
+    LaunchedEffect(storyDraft) {
+        context.getSharedPreferences("billa_studio", Context.MODE_PRIVATE).edit().putString("story_draft", storyDraft).apply()
+        storySaved = storyDraft.isNotBlank()
+    }
     var type by remember { mutableStateOf("एआई वीडियो") }
     var quality by remember { mutableStateOf("1080p") }
     var notice by remember { mutableStateOf("") }
@@ -211,12 +216,12 @@ fun StudioApp() {
                             }
                         }) { type = it; tab = "बनाएँ" }
                     }
-                    "बनाएँ" -> if (type == "Script Writer") StoryWritingScreen(storyDraft, { storyDraft = it }, storyStepNotice, {
+                    "बनाएँ" -> if (type == "Script Writer") StoryWritingScreen(storyDraft, { storyDraft = it; storyStepNotice = "" }, storyStepNotice, {
                         if (storyDraft.isBlank()) storyStepNotice = "पहले अपनी कहानी लिखें।"
                         else if (storyDraft.trim().length < 20) storyStepNotice = "कहानी थोड़ी और विस्तार से लिखें (कम से कम 20 अक्षर)।"
                         else {
-                            context.getSharedPreferences("billa_studio", Context.MODE_PRIVATE).edit().putString("story_draft", storyDraft).apply()
-                            storyStepNotice = "Step 1 पूरा! कहानी Device Draft में सेव है। अगला चरण Voice Selection होगा।"
+                            context.getSharedPreferences("billa_studio", Context.MODE_PRIVATE).edit().putString("story_draft", storyDraft.trim()).apply()
+                            storyStepNotice = "कहानी Device Draft में सेव हो गई। Step 1 पूरा है। Voice Selection अगला चरण है।"
                         }
                     }) else CreateScreen(prompt, { prompt = it }, type, { type = it }, quality, { quality = it }, notice, generationNotice, generationBusy, generationId, generationResultUrl, {
                         if (prompt.isBlank()) notice = "Pehle apna idea likhiye."
