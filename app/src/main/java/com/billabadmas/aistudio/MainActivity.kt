@@ -1,6 +1,7 @@
 package com.billabadmas.aistudio
 
 import android.os.Bundle
+import android.media.MediaMetadataRetriever
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -541,9 +542,14 @@ private fun CreateScreen(prompt: String, onPrompt: (String) -> Unit, type: Strin
     var slideshowUris by remember { mutableStateOf<List<Uri>>(emptyList()) }
     var exportBusy by remember { mutableStateOf(false) }
     var exportNotice by remember { mutableStateOf("") }
+    var voiceAudioUri by remember { mutableStateOf<Uri?>(null) }
     val slideshowPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetMultipleContents()) { uris ->
         slideshowUris = uris
         exportNotice = if (uris.isEmpty()) "No photos selected." else uris.size.toString() + " photos selected."
+    }
+    val voiceAudioPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        voiceAudioUri = uri
+        if (uri != null) exportNotice = "Voice-over audio selected. MP4 will include this narration."
     }
     val localTts = remember {
         TextToSpeech(context) { status ->
@@ -880,13 +886,21 @@ private fun CreateScreen(prompt: String, onPrompt: (String) -> Unit, type: Strin
             OutlinedButton(onClick = { slideshowPicker.launch("image/*") }, enabled = !exportBusy, modifier = Modifier.fillMaxWidth()) {
                 Text("PHOTOS CHUNEIN (" + slideshowUris.size + ")", color = Gold)
             }
+            OutlinedButton(onClick = { voiceAudioPicker.launch("audio/*") }, enabled = !exportBusy, modifier = Modifier.fillMaxWidth()) {
+                Text(if (voiceAudioUri == null) "VOICE-OVER AUDIO चुनें (OPTIONAL)" else "VOICE-OVER AUDIO SELECTED • CHANGE", color = Gold)
+            }
             Button(onClick = {
                 exportBusy = true
                 exportNotice = "MP4 render ho raha hai. App ko khula rakhein..."
-                exportPhotoSlideshow(context, slideshowUris) { _, detail -> exportBusy = false; exportNotice = detail }
+                val narration = voiceAudioUri
+                if (narration != null) {
+                    exportPhotoSlideshowWithVoice(context, slideshowUris, narration) { _, detail -> exportBusy = false; exportNotice = detail }
+                } else {
+                    exportPhotoSlideshow(context, slideshowUris) { _, detail -> exportBusy = false; exportNotice = detail }
+                }
             }, enabled = !exportBusy && slideshowUris.size >= 2, modifier = Modifier.fillMaxWidth(),
                 colors = ButtonDefaults.buttonColors(containerColor = Red)) {
-                Text(if (exportBusy) "MP4 EXPORT HO RAHA HAI..." else "OFFLINE MP4 EXPORT", color = Color.White)
+                Text(if (exportBusy) "MP4 EXPORT HO RAHA HAI..." else if (voiceAudioUri != null) "VOICE-OVER के साथ MP4 EXPORT" else "OFFLINE MP4 EXPORT", color = Color.White)
             }
             if (exportNotice.isNotBlank()) Text(exportNotice, color = Gold, fontSize = 11.sp)
         }
@@ -1586,6 +1600,74 @@ private fun saveVoiceAudioToGallery(context: Context, source: File): Boolean {
         true
     } catch (_: Exception) {
         false
+    }
+}
+
+private fun exportPhotoSlideshowWithVoice(
+    context: Context,
+    photos: List<Uri>,
+    voiceAudio: Uri,
+    onResult: (Boolean, String) -> Unit
+) {
+    try {
+        val retriever = MediaMetadataRetriever()
+        val audioDurationMs = try {
+            retriever.setDataSource(context, voiceAudio)
+            retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()
+        } finally {
+            retriever.release()
+        } ?: (photos.size * 3000L)
+        val frameDurationMs = (audioDurationMs / photos.size).coerceIn(1000L, 30000L)
+        val videoItems = photos.map { uri ->
+            val image = MediaItem.Builder().setUri(uri).setImageDurationMs(frameDurationMs).build()
+            EditedMediaItem.Builder(image).build()
+        }
+        val videoSequence = EditedMediaItemSequence.withVideoFrom(videoItems)
+        val audioItem = EditedMediaItem.Builder(MediaItem.fromUri(voiceAudio)).build()
+        val audioSequence = EditedMediaItemSequence.withAudioFrom(listOf(audioItem))
+        val composition = Composition.Builder(listOf(videoSequence, audioSequence)).build()
+        val output = File(context.cacheDir, "BillaBadmas_Voiceover_${System.currentTimeMillis()}.mp4")
+        val transformer = Transformer.Builder(context).addListener(object : Transformer.Listener {
+            override fun onCompleted(composition: Composition, exportResult: ExportResult) {
+                Thread {
+                    try {
+                        if (Build.VERSION.SDK_INT >= 29) {
+                            val values = ContentValues().apply {
+                                put(MediaStore.Video.Media.DISPLAY_NAME, output.name)
+                                put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")
+                                put(MediaStore.Video.Media.RELATIVE_PATH, Environment.DIRECTORY_MOVIES + "/BillaBadmas")
+                                put(MediaStore.Video.Media.IS_PENDING, 1)
+                            }
+                            val uri = context.contentResolver.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values)
+                                ?: throw IllegalStateException("Gallery file create nahi hui")
+                            context.contentResolver.openOutputStream(uri)?.use { stream -> output.inputStream().use { it.copyTo(stream) } }
+                                ?: throw IllegalStateException("Gallery stream nahi khula")
+                            context.contentResolver.update(uri, ContentValues().apply { put(MediaStore.Video.Media.IS_PENDING, 0) }, null, null)
+                        } else {
+                            val folder = context.getExternalFilesDir(Environment.DIRECTORY_MOVIES)
+                                ?: throw IllegalStateException("Movies folder unavailable")
+                            output.copyTo(File(folder, output.name), overwrite = true)
+                        }
+                        output.delete()
+                        android.os.Handler(android.os.Looper.getMainLooper()).post {
+                            onResult(true, "Voice-over MP4 Movies/BillaBadmas में save हो गया।")
+                        }
+                    } catch (e: Exception) {
+                        android.os.Handler(android.os.Looper.getMainLooper()).post {
+                            onResult(false, "Voice-over MP4 save error: ${e.localizedMessage ?: "unknown"}")
+                        }
+                    }
+                }.start()
+            }
+            override fun onError(composition: Composition, exportResult: ExportResult, exportException: ExportException) {
+                android.os.Handler(android.os.Looper.getMainLooper()).post {
+                    onResult(false, "Voice-over MP4 render failed: ${exportException.localizedMessage ?: "unsupported format"}")
+                }
+            }
+        }).build()
+        transformer.start(composition, output.absolutePath)
+    } catch (e: Exception) {
+        onResult(false, "Voice-over export start failed: ${e.localizedMessage ?: "unknown error"}")
     }
 }
 
