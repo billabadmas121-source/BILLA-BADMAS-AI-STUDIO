@@ -178,7 +178,7 @@ Deno.serve(async (req: Request) => {
         ? "Agnes AI video requests are enabled at 720p for 4-12 seconds. Cloud voice generation is not integrated; on-device Android TTS is separate."
         : (account && cfToken
           ? "Script and photo generation are enabled. Add AGNES_API_KEY for cloud AI video; multilingual cloud voice is not integrated."
-          : "Add AGNES_API_KEY for cloud video and Cloudflare Account ID/API Token for script and photo generation.");
+          : "Add AGNES_API_KEY for cloud video and Cloudflare Account ID/API Token for script and photo generation."),
     });
   }
 
