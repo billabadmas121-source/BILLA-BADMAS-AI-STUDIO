@@ -138,7 +138,7 @@ Deno.serve(async (req: Request) => {
   if (body.type === "AI Video") {
     if (!agnesKey) return json(503, { error: "agnes_api_key_missing", generated: false, message: "Add AGNES_API_KEY in Supabase Edge Function Secrets. Do not put the key in the app." });
     const prompt = typeof body.prompt === "string" ? body.prompt.trim() : "";
-    if (!prompt || prompt.length > 3000) return json(400, { error: "prompt_must_be_1_to_3000_characters" });
+    if (!prompt || prompt.length > (type === "AI Voice" ? 15000 : 3000)) return json(400, { error: type === "AI Voice" ? "voice_text_must_be_1_to_15000_characters" : "prompt_must_be_1_to_3000_characters" });
     const seconds = Math.min(12, Math.max(4, Number(body.seconds) || 5));
     const aspectRatio = typeof body.aspect_ratio === "string" && ["16:9", "9:16", "1:1", "4:3", "3:4", "21:9"].includes(body.aspect_ratio) ? body.aspect_ratio : "16:9";
     try {
@@ -171,11 +171,11 @@ Deno.serve(async (req: Request) => {
     return json(200, {
       status: account && cfToken ? "configured" : "missing_secrets",
       cloudflare_configured: Boolean(account && cfToken),
-      capabilities: { script_writer: Boolean(account && cfToken), ai_photo: Boolean(account && cfToken), ai_voice: false, ai_video: Boolean(agnesKey) },
+      capabilities: { script_writer: Boolean(account && cfToken), ai_photo: Boolean(account && cfToken), ai_voice: Boolean(account && cfToken), ai_video: Boolean(agnesKey) },
       generated: false,
       video_provider: agnesKey ? "Agnes AI (720p, 4-12 seconds)" : "not_configured",
       message: agnesKey
-        ? "Agnes AI video requests are enabled at 720p for 4-12 seconds. Cloud voice generation is not integrated; on-device Android TTS is separate."
+        ? "Agnes AI video requests are enabled at 720p for 4-12 seconds. Cloud AI voice uses the paid xAI Grok TTS model when Cloudflare credentials are configured."
         : (account && cfToken
           ? "Script and photo generation are enabled. Add AGNES_API_KEY for cloud AI video; multilingual cloud voice is not integrated."
           : "Add AGNES_API_KEY for cloud video and Cloudflare Account ID/API Token for script and photo generation."),
@@ -240,7 +240,42 @@ Deno.serve(async (req: Request) => {
     }
 
     if (type === "AI Voice") {
-      return json(501, { error: "voice_model_not_integrated", generated: false, message: "Multilingual voice generation is not enabled yet. No paid voice provider will be called." });
+      const voiceId = typeof body.voice_id === "string" && ["eve", "ara", "rex", "sal", "leo"].includes(body.voice_id.toLowerCase())
+        ? body.voice_id.toLowerCase() : "ara";
+      const requestedLanguage = typeof body.language === "string" ? body.language : "hi";
+      const languageCode = ["hi", "en", "auto"].includes(requestedLanguage) ? requestedLanguage : "auto";
+      const mood = typeof body.emotion === "string" ? body.emotion.toLowerCase() : "natural";
+      const expressiveText = mood === "happy" ? "[say excitedly] " + prompt
+        : mood === "sad" ? "[say sadly, gently] " + prompt
+        : mood === "angry" ? "[say angrily] " + prompt
+        : mood === "suspense" ? "<whisper>" + prompt + "</whisper>"
+        : prompt;
+      try {
+        const response = await cloudflareRun(account, cfToken, "xai/grok-tts", {
+          text: expressiveText,
+          language: languageCode,
+          voice_id: voiceId,
+          output_format: { codec: "mp3", sample_rate: 44100, bit_rate: 192000 },
+        });
+        const payload = await response.json() as { result?: { audio?: string }; state?: string };
+        const audioUrl = typeof payload?.result?.audio === "string" ? payload.result.audio : "";
+        if (!audioUrl.startsWith("https://")) throw new Error("Grok TTS returned no secure audio URL.");
+        const audioResponse = await fetchWithRetry(audioUrl, { method: "GET" }, "Grok TTS audio download");
+        if (!audioResponse.ok) throw new Error("Generated voice download failed (" + audioResponse.status + ").");
+        const audioBytes = new Uint8Array(await audioResponse.arrayBuffer());
+        if (audioBytes.length === 0 || audioBytes.length > 25 * 1024 * 1024) throw new Error("Generated audio is empty or exceeds the 25 MB limit.");
+        return json(200, {
+          generated: true,
+          type: "AI Voice",
+          mime_type: "audio/mpeg",
+          audio_base64: toBase64(audioBytes),
+          voice_id: voiceId,
+          language: languageCode,
+          model: "xai/grok-tts",
+        });
+      } catch (error) {
+        return json(502, { error: "grok_tts_generation_failed", generated: false, message: error instanceof Error ? error.message : "Cloud AI voice generation failed." });
+      }
     }
     return json(501, { error: "video_rendering_not_integrated", generated: false, message: "Cloudflare Workers AI does not render a finished video in this integration. Script and still-image generation are separate capabilities." });
   } catch (error) {
