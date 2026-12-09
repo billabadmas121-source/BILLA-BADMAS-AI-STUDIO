@@ -86,6 +86,7 @@ fun StudioApp() {
     var storyDraft by remember { mutableStateOf(context.getSharedPreferences("billa_studio", Context.MODE_PRIVATE).getString("story_draft", "").orEmpty()) }
     var storyStepNotice by remember { mutableStateOf("") }
     var storySaved by remember { mutableStateOf(false) }
+    var storyPage by remember { mutableStateOf(0) }
     LaunchedEffect(storyDraft) {
         context.getSharedPreferences("billa_studio", Context.MODE_PRIVATE).edit().putString("story_draft", storyDraft).apply()
         storySaved = storyDraft.isNotBlank()
@@ -216,14 +217,17 @@ fun StudioApp() {
                             }
                         }) { type = it; tab = "बनाएँ" }
                     }
-                    "बनाएँ" -> if (type == "Script Writer") StoryWritingScreen(storyDraft, { storyDraft = it; storyStepNotice = "" }, storyStepNotice, {
-                        if (storyDraft.isBlank()) storyStepNotice = "पहले अपनी कहानी लिखें।"
-                        else if (storyDraft.trim().length < 20) storyStepNotice = "कहानी थोड़ी और विस्तार से लिखें (कम से कम 20 अक्षर)।"
-                        else {
-                            context.getSharedPreferences("billa_studio", Context.MODE_PRIVATE).edit().putString("story_draft", storyDraft.trim()).apply()
-                            storyStepNotice = "कहानी Device Draft में सेव हो गई। Step 1 पूरा है। Voice Selection अगला चरण है।"
-                        }
-                    }) else CreateScreen(prompt, { prompt = it }, type, { type = it }, quality, { quality = it }, notice, generationNotice, generationBusy, generationId, generationResultUrl, {
+                    "बनाएँ" -> if (type == "Script Writer") {
+                        if (storyPage == 0) StoryWritingScreen(storyDraft, { storyDraft = it; storyStepNotice = "" }, storyStepNotice, {
+                            if (storyDraft.isBlank()) storyStepNotice = "पहले अपनी कहानी लिखें।"
+                            else if (storyDraft.trim().length < 20) storyStepNotice = "कहानी थोड़ी और विस्तार से लिखें (कम से कम 20 अक्षर)।"
+                            else {
+                                context.getSharedPreferences("billa_studio", Context.MODE_PRIVATE).edit().putString("story_draft", storyDraft.trim()).apply()
+                                storyPage = 1
+                                storyStepNotice = ""
+                            }
+                        }) else VoiceSelectionPlaceholder(storyDraft, { storyPage = 0 })
+                    } else CreateScreen(prompt, { prompt = it }, type, { type = it }, quality, { quality = it }, notice, generationNotice, generationBusy, generationId, generationResultUrl, {
                         if (prompt.isBlank()) notice = "Pehle apna idea likhiye."
                         else {
                             projects.add(0, "$type • ${prompt.take(55)} • $quality")
@@ -1747,5 +1751,21 @@ private fun StoryWritingScreen(story: String, onStoryChange: (String) -> Unit, n
             Text(notice, color = Gold, fontSize = 12.sp, modifier = Modifier.padding(12.dp))
         }
         Text("आपकी कहानी पहले Device Draft में सुरक्षित होगी।", color = Color.Gray, fontSize = 11.sp)
+    }
+}
+
+@Composable
+private fun VoiceSelectionPlaceholder(story: String, onBack: () -> Unit) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Text("Step 2 • Voice Selection", color = Gold, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+        Text("आपकी कहानी सुरक्षित है। अगला चरण आवाज़ चुनना है।", color = Color.LightGray)
+        Surface(color = Panel, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("सेव की गई कहानी", color = Gold, fontWeight = FontWeight.SemiBold)
+                Text(story.take(500), color = Color.White)
+            }
+        }
+        Text("Voice options अगली build में जोड़े जाएँगे।", color = Color.Gray, fontSize = 12.sp)
+        OutlinedButton(onClick = onBack, modifier = Modifier.fillMaxWidth()) { Text("वापस कहानी पर जाएँ") }
     }
 }
