@@ -1865,7 +1865,6 @@ private fun VoiceSelectionScreen(story: String, voice: String, onVoice: (String)
 
 
 
-@Composable
 private fun inferStoryTheme(story: String): String {
     val t = story.lowercase(Locale.ROOT)
     return when {
@@ -1889,6 +1888,7 @@ private fun inferMusicMood(story: String): String {
     }
 }
 
+@Composable
 private fun StoryThemeScreen(story: String, onBack: () -> Unit) {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("billa_studio", Context.MODE_PRIVATE) }
