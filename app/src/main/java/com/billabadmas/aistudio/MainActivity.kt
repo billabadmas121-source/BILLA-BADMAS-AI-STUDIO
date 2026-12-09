@@ -1780,7 +1780,7 @@ private fun VoiceSelectionScreen(story: String, voice: String, onVoice: (String)
     var autoMode by remember { mutableStateOf(context.getSharedPreferences("billa_studio", Context.MODE_PRIVATE).getBoolean("story_auto_voice_emotion", true)) }
     var previewStatus by remember { mutableStateOf("Auto Voice और Auto Emotion चालू हैं। भाव का अनुमान कहानी के शब्दों से लगाया जाता है।") }
     var tts by remember { mutableStateOf<TextToSpeech?>(null) }
-    val lines = remember(story) { story.split(Regex("(?<=[.!?।])\\\\s+|\\\\n+")).map { it.trim() }.filter { it.isNotBlank() }.map { StoryVoiceLine(it, detectStoryEmotion(it)) } }
+    val lines = remember(story) { story.split(Regex("(?<=[.!?।])\\s+|\\n+")).map { it.trim() }.filter { it.isNotBlank() }.map { StoryVoiceLine(it, detectStoryEmotion(it)) } }
     DisposableEffect(Unit) {
         var engine: TextToSpeech? = null
         engine = TextToSpeech(context) { status ->
@@ -1866,6 +1866,29 @@ private fun VoiceSelectionScreen(story: String, voice: String, onVoice: (String)
 
 
 @Composable
+private fun inferStoryTheme(story: String): String {
+    val t = story.lowercase(Locale.ROOT)
+    return when {
+        listOf("भूत", "डर", "खून", "रहस्य", "अंधेरा", "साया", "खतरा").any { t.contains(it) } -> "Horror"
+        listOf("हंसी", "मजाक", "हंस", "कॉमेडी").any { t.contains(it) } -> "Comedy"
+        listOf("प्यार", "प्रेम", "दिल", "शादी", "मोहब्बत").any { t.contains(it) } -> "Romance"
+        listOf("युद्ध", "लड़ाई", "बचाओ", "हमला", "बदला").any { t.contains(it) } -> "Action"
+        listOf("सफर", "खोज", "जंगल", "खजाना", "यात्रा").any { t.contains(it) } -> "Adventure"
+        listOf("सपना", "मेहनत", "सफलता", "हिम्मत", "प्रेरणा").any { t.contains(it) } -> "Inspirational"
+        else -> "Cinematic"
+    }
+}
+
+private fun inferMusicMood(story: String): String {
+    return when (detectStoryEmotion(story)) {
+        "Happy" -> "Happy"
+        "Sad" -> "Sad"
+        "Angry" -> "Action"
+        "Suspense" -> "Suspense"
+        else -> "Cinematic"
+    }
+}
+
 private fun StoryThemeScreen(story: String, onBack: () -> Unit) {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("billa_studio", Context.MODE_PRIVATE) }
@@ -1876,6 +1899,8 @@ private fun StoryThemeScreen(story: String, onBack: () -> Unit) {
     val styles = listOf("Cinematic Realistic", "3D Animation", "Anime", "Cartoon", "Documentary", "Fantasy")
     val themes = listOf("Auto (Story Based)", "Adventure", "Romance", "Horror", "Comedy", "Action", "Inspirational")
     val musicOptions = listOf("Auto (Story Based)", "No Music", "Cinematic", "Happy", "Sad", "Suspense", "Action")
+    val inferredTheme = inferStoryTheme(story)
+    val inferredMusic = inferMusicMood(story)
     fun save() {
         prefs.edit().putString("story_visual_style", visualStyle).putString("story_theme", theme)
             .putString("story_music", music).putFloat("story_music_intensity", intensity).apply()
@@ -1909,7 +1934,8 @@ private fun StoryThemeScreen(story: String, onBack: () -> Unit) {
             Column(Modifier.padding(12.dp)) {
                 Text("Story Preview", color = Gold, fontWeight = FontWeight.SemiBold)
                 Text(story.take(280), color = Color.White, fontSize = 12.sp)
-                Text("चयन सेव है; वास्तविक music playback/video generation अगले चरण में जोड़ा जाएगा।", color = Color.Gray, fontSize = 11.sp)
+                Text("कहानी से अनुमान: Theme = $inferredTheme • Music = $inferredMusic", color = Gold, fontSize = 11.sp)
+                Text("Auto चुनने पर यही सुझाव अगले चरण को दिया जाएगा। अभी इस स्क्रीन पर music playback नहीं होता।", color = Color.Gray, fontSize = 11.sp)
             }
         }
         Button(onClick = { save() }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Red)) { Text("चयन सेव करें") }
