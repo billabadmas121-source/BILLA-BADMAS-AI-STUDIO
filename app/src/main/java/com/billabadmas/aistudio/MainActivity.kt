@@ -24,6 +24,7 @@ import androidx.media3.transformer.ExportException
 import androidx.media3.transformer.ExportResult
 import androidx.media3.transformer.Transformer
 import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
 import java.util.Locale
 import androidx.compose.ui.platform.LocalContext
 import org.json.JSONArray
@@ -623,7 +624,7 @@ private fun CreateScreen(prompt: String, onPrompt: (String) -> Unit, type: Strin
                     Text("BILLA BADMAS • REALISTIC AI VIDEO", color = Gold, fontWeight = FontWeight.Bold, fontSize = 14.sp)
                     Text("अपना पूरा video idea लिखें। एक बटन से realistic AI footage generate होगी और तैयार होने पर Gallery में save होगी। Provider availability/limits पर निर्भर है।", color = Color.LightGray, fontSize = 11.sp)
                     Button(onClick = onGenerate, enabled = !generationBusy, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Gold)) {
-                        Text(if (generationBusy) "AI VIDEO BAN RAHA HAI..." else "REALISTIC AI VIDEO बनाएँ", color = Black)
+                        Text(if (generationBusy) "REQUEST CHECK HO RAHI HAI..." else "CLOUD AI VIDEO STATUS CHECK", color = Black)
                     }
                     if (generationNotice.isNotBlank()) Text(generationNotice, color = Gold, fontSize = 11.sp)
                 }
@@ -1364,7 +1365,7 @@ private fun submitAiGenerationRequest(
                     android.os.Handler(android.os.Looper.getMainLooper()).post { onResult(saved, "", display) }
                 } else {
                     val success = type == "एआई वीडियो" && code == 202 && data.optString("id").isNotBlank()
-                    val display = if (success) "Agnes AI video request queue mein submit ho gayi (720p). $message"
+                    val display = if (success) "AI video request queue mein submit ho gayi. $message"
                         else "AI request failed: $message"
                     val id = data.optString("id")
                     android.os.Handler(android.os.Looper.getMainLooper()).post { onResult(success, id, display) }
@@ -1410,9 +1411,9 @@ private fun checkAiGenerationStatus(
                 val status = data.optString("status", "failed")
                 val url = data.optString("result_url").takeIf { it.startsWith("https://") }
                 val detail = when (status) {
-                    "completed" -> "Agnes AI video ready. OPEN / DOWNLOAD RESULT se MP4 kholein."
-                    "processing" -> "Agnes AI video processing mein hai. Kuch der baad dobara check karein."
-                    "queued" -> "Free Agnes AI queue mein hai. Queue busy ho sakti hai; kuch der baad check karein."
+                    "completed" -> "AI video ready. OPEN / DOWNLOAD RESULT se MP4 kholein."
+                    "processing" -> "AI video processing mein hai. Kuch der baad dobara check karein."
+                    "queued" -> "AI video queue mein hai. Queue busy ho sakti hai; kuch der baad check karein."
                     else -> data.optString("message").ifBlank { data.optString("error").ifBlank { "HTTP $code" } }
                 }
                 android.os.Handler(android.os.Looper.getMainLooper()).post { onResult(status, url, detail) }
@@ -1561,6 +1562,33 @@ private fun createFreeAnimatedVideo(context: Context, prompt: String, onResult: 
         } catch (e: Exception) { frames.forEach { it.delete() }; android.os.Handler(android.os.Looper.getMainLooper()).post { onResult(false, "Video nahi bana: ${e.localizedMessage ?: "unknown"}") } }
     }.start()
 }
+private fun saveVoiceAudioToGallery(context: Context, source: File): Boolean {
+    return try {
+        if (!source.exists() || source.length() == 0L) return false
+        if (Build.VERSION.SDK_INT >= 29) {
+            val values = ContentValues().apply {
+                put(MediaStore.Audio.Media.DISPLAY_NAME, source.name)
+                put(MediaStore.Audio.Media.MIME_TYPE, "audio/wav")
+                put(MediaStore.Audio.Media.RELATIVE_PATH, Environment.DIRECTORY_MUSIC + "/BillaBadmas")
+                put(MediaStore.Audio.Media.IS_PENDING, 1)
+            }
+            val uri = context.contentResolver.insert(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, values)
+                ?: throw IllegalStateException("Audio file create nahi hui")
+            context.contentResolver.openOutputStream(uri)?.use { out -> source.inputStream().use { it.copyTo(out) } }
+                ?: throw IllegalStateException("Audio output stream nahi khula")
+            context.contentResolver.update(uri, ContentValues().apply { put(MediaStore.Audio.Media.IS_PENDING, 0) }, null, null)
+        } else {
+            val folder = File(context.getExternalFilesDir(Environment.DIRECTORY_MUSIC), "BillaBadmas")
+            if (!folder.exists()) folder.mkdirs()
+            source.copyTo(File(folder, source.name), overwrite = true)
+        }
+        source.delete()
+        true
+    } catch (_: Exception) {
+        false
+    }
+}
+
 private fun exportPhotoSlideshow(context: Context, photos: List<Uri>, onResult: (Boolean, String) -> Unit) {
     try {
         val output = File(context.cacheDir, "billa-slideshow-" + System.currentTimeMillis() + ".mp4")
@@ -1790,6 +1818,7 @@ private fun VoiceSelectionScreen(story: String, voice: String, onVoice: (String)
     val emotions = listOf("Natural", "Happy", "Sad", "Angry", "Suspense")
     var autoMode by remember { mutableStateOf(context.getSharedPreferences("billa_studio", Context.MODE_PRIVATE).getBoolean("story_auto_voice_emotion", true)) }
     var previewStatus by remember { mutableStateOf("Auto Voice और Auto Emotion चालू हैं। भाव का अनुमान कहानी के शब्दों से लगाया जाता है।") }
+    var exportVoiceStatus by remember { mutableStateOf("") }
     var tts by remember { mutableStateOf<TextToSpeech?>(null) }
     val lines = remember(story) { story.split(Regex("(?<=[.!?।])\\s+|\\n+")).map { it.trim() }.filter { it.isNotBlank() }.map { StoryVoiceLine(it, detectStoryEmotion(it)) } }
     DisposableEffect(Unit) {
@@ -1867,7 +1896,50 @@ private fun VoiceSelectionScreen(story: String, voice: String, onVoice: (String)
             }
         }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Red)) { Text("पूरी कहानी का Voice Preview सुनें") }
         Text(previewStatus, color = Color.Gray, fontSize = 12.sp)
-        Text("सीमा: यह फोन के TTS engine पर आधारित preview है। अलग-अलग character voices और प्राकृतिक अभिनय वाली AI voice के लिए आगे dedicated voice service जोड़नी होगी।", color = Color.Gray, fontSize = 11.sp)
+        Button(onClick = {
+            val engine = tts
+            val textToSpeak = story.trim()
+            if (engine == null || textToSpeak.isBlank()) {
+                exportVoiceStatus = "पहले कहानी लिखें और फोन का TTS engine तैयार होने दें।"
+            } else {
+                val locale = when {
+                    voice.startsWith("English") -> Locale.forLanguageTag("en-IN")
+                    voice.startsWith("Urdu") -> Locale.forLanguageTag("ur-PK")
+                    voice.startsWith("Bhojpuri") -> Locale.forLanguageTag("bho-IN")
+                    else -> Locale.forLanguageTag("hi-IN")
+                }
+                val languageResult = engine.setLanguage(locale)
+                if (languageResult == TextToSpeech.LANG_MISSING_DATA || languageResult == TextToSpeech.LANG_NOT_SUPPORTED) {
+                    exportVoiceStatus = "इस भाषा की आवाज़ इस फोन में उपलब्ध नहीं है। Android TTS settings में voice data install करें।"
+                } else {
+                    val mood = if (autoMode && lines.isNotEmpty()) lines.first().emotion else emotion
+                    engine.setSpeechRate((rate * when (mood) { "Happy" -> 1.08f; "Sad" -> 0.88f; "Suspense" -> 0.82f; "Angry" -> 1.12f; else -> 1.0f }).coerceIn(0.6f, 1.5f))
+                    engine.setPitch(when (mood) { "Happy" -> 1.12f; "Sad" -> 0.88f; "Angry" -> 0.92f; "Suspense" -> 0.82f; else -> 1.0f })
+                    val output = File(context.cacheDir, "BillaBadmas_Voice_${System.currentTimeMillis()}.wav")
+                    val utteranceId = "billa_voice_export_${System.currentTimeMillis()}"
+                    engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                        override fun onStart(id: String?) {
+                            android.os.Handler(android.os.Looper.getMainLooper()).post { exportVoiceStatus = "Voice audio तैयार हो रहा है..." }
+                        }
+                        override fun onDone(id: String?) {
+                            val saved = saveVoiceAudioToGallery(context, output)
+                            android.os.Handler(android.os.Looper.getMainLooper()).post {
+                                exportVoiceStatus = if (saved) "Voice audio Music/BillaBadmas में WAV file के रूप में save हो गई।" else "Voice बनी, लेकिन Gallery/Music में save नहीं हो सकी।"
+                            }
+                        }
+                        override fun onError(id: String?) {
+                            android.os.Handler(android.os.Looper.getMainLooper()).post { exportVoiceStatus = "फोन का TTS audio export नहीं कर पाया।" }
+                        }
+                    })
+                    val result = engine.synthesizeToFile(textToSpeak, android.os.Bundle(), output, utteranceId)
+                    exportVoiceStatus = if (result == TextToSpeech.SUCCESS) "Voice audio export शुरू हो रहा है..." else "इस फोन का TTS audio file export support नहीं करता।"
+                }
+            }
+        }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Gold)) {
+            Text("पूरी कहानी की Voice Audio सेव करें", color = Black)
+        }
+        if (exportVoiceStatus.isNotBlank()) Text(exportVoiceStatus, color = Gold, fontSize = 12.sp)
+        Text("सीमा: यह फोन के installed TTS engine से audio file बनाता है; अलग-अलग character voices और natural acting वाली cloud AI voice अभी integrated नहीं है।", color = Color.Gray, fontSize = 11.sp)
         Button(onClick = onNext, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Red)) { Text("Next • Theme & Music") }
         OutlinedButton(onClick = onBack, modifier = Modifier.fillMaxWidth()) { Text("वापस कहानी पर जाएँ") }
     }
