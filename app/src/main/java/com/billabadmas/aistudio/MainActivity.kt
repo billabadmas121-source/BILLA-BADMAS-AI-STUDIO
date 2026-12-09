@@ -224,6 +224,7 @@ fun StudioApp() {
                         if (storyPage == 0) StoryWritingScreen(storyDraft, { storyDraft = it; storyStepNotice = "" }, storyStepNotice, {
                             if (storyDraft.isBlank()) storyStepNotice = "पहले अपनी कहानी लिखें।"
                             else if (storyDraft.trim().length < 20) storyStepNotice = "कहानी थोड़ी और विस्तार से लिखें (कम से कम 20 अक्षर)।"
+                            else if (storyDraft.trim().length > 2500) storyStepNotice = "कहानी 2500 अक्षरों से छोटी रखें ताकि वीडियो सेटिंग्स के साथ request सीमा में रहे।"
                             else {
                                 context.getSharedPreferences("billa_studio", Context.MODE_PRIVATE).edit().putString("story_draft", storyDraft.trim()).apply()
                                 storyPage = 1
@@ -267,7 +268,7 @@ fun StudioApp() {
                             generationBusy = true
                             generationNotice = "Realistic AI video request submit ho rahi hai..."
                             val videoPrompt = if (type == "एआई वीडियो") "Create photorealistic live-action cinematic footage based on: ${prompt.trim()}. Real human-like subjects, natural motion, realistic skin and textures, physically accurate lighting, cinematic camera movement, detailed real-world environment, 16:9 landscape, 5 seconds, no cartoon, no slideshow, no text or watermark." else prompt
-                            val outputQuality = if (type == "एआई वीडियो") "720p" else quality
+                            val outputQuality = quality
                             submitAiGenerationRequest(context, type, videoPrompt, outputQuality) { success, id, detail ->
                                 generationBusy = false
                                 generationNotice = detail
