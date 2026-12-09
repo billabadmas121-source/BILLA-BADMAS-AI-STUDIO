@@ -227,9 +227,8 @@ fun StudioApp() {
                             }
                         }
                     }, onGenerate = {
-                        val words = prompt.trim().split(Regex("\\s+")).filter { it.isNotBlank() }
-                        if (type == "एआई वीडियो" && words.size != 5) generationNotice = "वीडियो के लिए ठीक 5 शब्द लिखें। अभी ${words.size} शब्द हैं।"
-                        else if (prompt.isBlank()) generationNotice = "Pehle apna AI prompt likhiye."
+                        if (prompt.isBlank()) generationNotice = "Pehle apna AI video prompt likhiye."
+                        else if (prompt.trim().length > 3000) generationNotice = "Prompt 3000 characters se chhota rakhein."
                         else if (type == "एआई आवाज़") {
                             generationNotice = "AI Voice ke liye neeche PLAY VOICE button use karein. Yeh phone ke installed Hindi/English voice engine par offline chalta hai; cloud voice cloning abhi enabled nahi hai."
                         }
@@ -590,9 +589,9 @@ private fun CreateScreen(prompt: String, onPrompt: (String) -> Unit, type: Strin
             Surface(color = Panel, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(14.dp)) {
                     Text("BILLA BADMAS • REALISTIC AI VIDEO", color = Gold, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                    Text("ठीक 5 शब्द लिखें। एक बटन से realistic AI footage generate होगी और तैयार होने पर अपने-आप Gallery में save होगी। AI provider की free availability/limits पर निर्भर है।", color = Color.LightGray, fontSize = 11.sp)
+                    Text("अपना पूरा video idea लिखें। एक बटन से realistic AI footage generate होगी और तैयार होने पर Gallery में save होगी। Provider availability/limits पर निर्भर है।", color = Color.LightGray, fontSize = 11.sp)
                     Button(onClick = onGenerate, enabled = !generationBusy, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Gold)) {
-                        Text(if (generationBusy) "AI VIDEO BAN RAHA HAI..." else "5 WORDS → REALISTIC AI VIDEO", color = Black)
+                        Text(if (generationBusy) "AI VIDEO BAN RAHA HAI..." else "REALISTIC AI VIDEO बनाएँ", color = Black)
                     }
                     if (generationNotice.isNotBlank()) Text(generationNotice, color = Gold, fontSize = 11.sp)
                 }
