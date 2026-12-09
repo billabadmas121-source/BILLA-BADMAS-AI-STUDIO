@@ -624,7 +624,7 @@ private fun CreateScreen(prompt: String, onPrompt: (String) -> Unit, type: Strin
                     Text("BILLA BADMAS • REALISTIC AI VIDEO", color = Gold, fontWeight = FontWeight.Bold, fontSize = 14.sp)
                     Text("अपना पूरा video idea लिखें। एक बटन से realistic AI footage generate होगी और तैयार होने पर Gallery में save होगी। Provider availability/limits पर निर्भर है।", color = Color.LightGray, fontSize = 11.sp)
                     Button(onClick = onGenerate, enabled = !generationBusy, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Gold)) {
-                        Text(if (generationBusy) "REQUEST CHECK HO RAHI HAI..." else "CLOUD AI VIDEO STATUS CHECK", color = Black)
+                        Text(if (generationBusy) "AI VIDEO REQUEST SUBMIT HO RAHI HAI..." else "CLOUD AI VIDEO बनाएँ • 720p", color = Black)
                     }
                     if (generationNotice.isNotBlank()) Text(generationNotice, color = Gold, fontSize = 11.sp)
                 }
