@@ -229,7 +229,7 @@ fun StudioApp() {
                                 storyPage = 1
                                 storyStepNotice = ""
                             }
-                        }) else VoiceSelectionPlaceholder(storyDraft, { storyPage = 0 })
+                        }) else VoiceSelectionScreen(storyDraft, selectedVoice, { selectedVoice = it; context.getSharedPreferences("billa_studio", Context.MODE_PRIVATE).edit().putString("story_voice", it).apply() }, selectedEmotion, { selectedEmotion = it; context.getSharedPreferences("billa_studio", Context.MODE_PRIVATE).edit().putString("story_emotion", it).apply() }, voiceRate, { voiceRate = it; context.getSharedPreferences("billa_studio", Context.MODE_PRIVATE).edit().putFloat("story_voice_rate", it).apply() }, { storyPage = 0 })
                     } else CreateScreen(prompt, { prompt = it }, type, { type = it }, quality, { quality = it }, notice, generationNotice, generationBusy, generationId, generationResultUrl, {
                         if (prompt.isBlank()) notice = "Pehle apna idea likhiye."
                         else {
