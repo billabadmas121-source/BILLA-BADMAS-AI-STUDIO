@@ -27,7 +27,7 @@ Open in Android Studio, sync Gradle, then run on an Android 8.0+ device/emulator
 - AI generation requires a secured provider server and configured provider credentials; no provider secrets have been supplied.
 - Local project drafts persist on-device for offline use.
 - Script Writer includes a clearly labeled offline template-based script builder (not cloud AI).
-- AI Voice includes Android on-device Text-to-Speech preview and story narration WAV export; language/voice availability depends on installed device speech data. This is not a cloud voice-cloning service.
+- AI Voice includes Android on-device Text-to-Speech preview/WAV export plus optional Cloudflare-routed xAI Grok TTS MP3 narration (5 expressive voice IDs, Hindi/English; Hinglish/Bhojpuri/Urdu use auto-detection and are best-effort). Cloud TTS is a third-party paid model and the app requires explicit per-session consent before sending a request. Cloud TTS availability depends on configured Cloudflare credentials and provider access.
 - The deployed `ai-generate` function supports Agnes AI text-to-video when `AGNES_API_KEY` is configured in Supabase Edge Function Secrets. Current provider output is 720p and 4–12 seconds; 1080p/4K and longer clips are not enabled. Cloud multilingual AI voice is not integrated. Cloudflare credentials are separately required for AI photo and script generation.
 - Offline photo slideshow MP4 export is available on-device, with an optional narration audio track selected from the device. Full multi-scene AI video editor, voice-over muxing into generated videos, background-music mixing, 30-second episode parts, 1080p/4K rendering, payments, signed production APK, monitoring and support workflow remain pending.
 
