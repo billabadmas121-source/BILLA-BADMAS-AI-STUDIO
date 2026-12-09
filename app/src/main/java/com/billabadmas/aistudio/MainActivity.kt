@@ -229,7 +229,17 @@ fun StudioApp() {
                                 storyPage = 1
                                 storyStepNotice = ""
                             }
-                        }) else if (storyPage == 1) VoiceSelectionScreen(storyDraft, selectedVoice, { selectedVoice = it; context.getSharedPreferences("billa_studio", Context.MODE_PRIVATE).edit().putString("story_voice", it).apply() }, selectedEmotion, { selectedEmotion = it; context.getSharedPreferences("billa_studio", Context.MODE_PRIVATE).edit().putString("story_emotion", it).apply() }, voiceRate, { voiceRate = it; context.getSharedPreferences("billa_studio", Context.MODE_PRIVATE).edit().putFloat("story_voice_rate", it).apply() }, { storyPage = 0 }, { storyPage = 2 }) else StoryThemeScreen(storyDraft, { storyPage = 1 })
+                        }) else if (storyPage == 1) VoiceSelectionScreen(storyDraft, selectedVoice, { selectedVoice = it; context.getSharedPreferences("billa_studio", Context.MODE_PRIVATE).edit().putString("story_voice", it).apply() }, selectedEmotion, { selectedEmotion = it; context.getSharedPreferences("billa_studio", Context.MODE_PRIVATE).edit().putString("story_emotion", it).apply() }, voiceRate, { voiceRate = it; context.getSharedPreferences("billa_studio", Context.MODE_PRIVATE).edit().putFloat("story_voice_rate", it).apply() }, { storyPage = 0 }, { storyPage = 2 }) else StoryThemeScreen(storyDraft, { storyPage = 1 }, {
+                        val prefs = context.getSharedPreferences("billa_studio", Context.MODE_PRIVATE)
+                        val style = prefs.getString("story_visual_style", "Cinematic Realistic").orEmpty()
+                        val chosenTheme = prefs.getString("story_theme", "Auto (Story Based)").orEmpty().let { if (it == "Auto (Story Based)") inferStoryTheme(storyDraft) else it }
+                        val chosenMusic = prefs.getString("story_music", "Auto (Story Based)").orEmpty().let { if (it == "Auto (Story Based)") inferMusicMood(storyDraft) else it }
+                        val musicVolume = (prefs.getFloat("story_music_intensity", 0.55f) * 100).toInt()
+                        val voiceMode = if (prefs.getBoolean("story_auto_voice_emotion", true)) "Auto emotion" else selectedEmotion
+                        prompt = "${storyDraft.trim()}\n\nVIDEO SETTINGS: Visual style=$style; story theme=$chosenTheme; background music=$chosenMusic; music volume=$musicVolume%; voice=$selectedVoice; emotion=$voiceMode; speech rate=$voiceRate. Create coherent scenes that follow the story in order."
+                        type = "एआई वीडियो"
+                        storyPage = 0
+                    })
                     } else CreateScreen(prompt, { prompt = it }, type, { type = it }, quality, { quality = it }, notice, generationNotice, generationBusy, generationId, generationResultUrl, {
                         if (prompt.isBlank()) notice = "Pehle apna idea likhiye."
                         else {
@@ -1888,7 +1898,7 @@ private fun inferMusicMood(story: String): String {
     }
 }
 
-@androidx.compose.runtime.Composable private fun StoryThemeScreen(story: String, onBack: () -> Unit) {
+@androidx.compose.runtime.Composable private fun StoryThemeScreen(story: String, onBack: () -> Unit, onNext: () -> Unit) {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("billa_studio", Context.MODE_PRIVATE) }
     var visualStyle by remember { mutableStateOf(prefs.getString("story_visual_style", "Cinematic Realistic").orEmpty()) }
@@ -1937,7 +1947,7 @@ private fun inferMusicMood(story: String): String {
                 Text("Auto चुनने पर यही सुझाव अगले चरण को दिया जाएगा। अभी इस स्क्रीन पर music playback नहीं होता।", color = Color.Gray, fontSize = 11.sp)
             }
         }
-        Button(onClick = { save() }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Red)) { Text("चयन सेव करें") }
-        OutlinedButton(onClick = onBack, modifier = Modifier.fillMaxWidth()) { Text("वापस Voice Selection") }
+        Button(onClick = { save(); onNext() }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Red)) { Text("सेटिंग सेव करें और AI वीडियो बनाएँ") }
+        OutlinedButton(onClick = { save(); onBack() }, modifier = Modifier.fillMaxWidth()) { Text("वापस Voice Selection") }
     }
 }
