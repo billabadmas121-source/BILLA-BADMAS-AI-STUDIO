@@ -1706,9 +1706,9 @@ private fun exportPhotoSlideshowWithVoice(
             val image = MediaItem.Builder().setUri(uri).setImageDurationMs(frameDurationMs).build()
             EditedMediaItem.Builder(image).build()
         }
-        val videoSequence = EditedMediaItemSequence.withVideoFrom(videoItems)
-        val audioItem = EditedMediaItem.Builder(MediaItem.fromUri(voiceAudio)).build()
-        val audioSequence = EditedMediaItemSequence.withAudioFrom(listOf(audioItem))
+        val videoSequence = EditedMediaItemSequence.Builder(videoItems).build()
+        val audioItem = EditedMediaItem.Builder(MediaItem.fromUri(voiceAudio)).setRemoveVideo(true).build()
+        val audioSequence = EditedMediaItemSequence.Builder(listOf(audioItem)).build()
         val composition = Composition.Builder(listOf(videoSequence, audioSequence)).build()
         val output = File(context.cacheDir, "BillaBadmas_Voiceover_${System.currentTimeMillis()}.mp4")
         val transformer = Transformer.Builder(context).addListener(object : Transformer.Listener {
@@ -2151,7 +2151,7 @@ private fun VoiceSelectionScreen(story: String, voice: String, onVoice: (String)
             Text("पूरी कहानी की Voice Audio सेव करें", color = Black)
         }
         if (exportVoiceStatus.isNotBlank()) Text(exportVoiceStatus, color = Gold, fontSize = 12.sp)
-        Text("सीमा: यह फोन के installed TTS engine से audio file बनाता है; अलग-अलग character voices और natural acting वाली cloud AI voice अभी integrated नहीं है।", color = Color.Gray, fontSize = 11.sp)
+        Text("Offline voice export फोन के installed TTS engine से WAV बनाता है। Cloud AI Voice के लिए ऊपर paid-consent के बाद Grok TTS MP3 विकल्प उपलब्ध है; provider access और credentials पर निर्भर।", color = Color.Gray, fontSize = 11.sp)
         Button(onClick = onNext, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Red)) { Text("Next • Theme & Music") }
         OutlinedButton(onClick = onBack, modifier = Modifier.fillMaxWidth()) { Text("वापस कहानी पर जाएँ") }
     }
