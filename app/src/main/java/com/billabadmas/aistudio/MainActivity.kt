@@ -229,7 +229,7 @@ fun StudioApp() {
                                 storyPage = 1
                                 storyStepNotice = ""
                             }
-                        }) else VoiceSelectionScreen(storyDraft, selectedVoice, { selectedVoice = it; context.getSharedPreferences("billa_studio", Context.MODE_PRIVATE).edit().putString("story_voice", it).apply() }, selectedEmotion, { selectedEmotion = it; context.getSharedPreferences("billa_studio", Context.MODE_PRIVATE).edit().putString("story_emotion", it).apply() }, voiceRate, { voiceRate = it; context.getSharedPreferences("billa_studio", Context.MODE_PRIVATE).edit().putFloat("story_voice_rate", it).apply() }, { storyPage = 0 })
+                        }) else if (storyPage == 1) VoiceSelectionScreen(storyDraft, selectedVoice, { selectedVoice = it; context.getSharedPreferences("billa_studio", Context.MODE_PRIVATE).edit().putString("story_voice", it).apply() }, selectedEmotion, { selectedEmotion = it; context.getSharedPreferences("billa_studio", Context.MODE_PRIVATE).edit().putString("story_emotion", it).apply() }, voiceRate, { voiceRate = it; context.getSharedPreferences("billa_studio", Context.MODE_PRIVATE).edit().putFloat("story_voice_rate", it).apply() }, { storyPage = 0 }, { storyPage = 2 }) else StoryThemeScreen(storyDraft, { storyPage = 1 })
                     } else CreateScreen(prompt, { prompt = it }, type, { type = it }, quality, { quality = it }, notice, generationNotice, generationBusy, generationId, generationResultUrl, {
                         if (prompt.isBlank()) notice = "Pehle apna idea likhiye."
                         else {
@@ -1773,7 +1773,7 @@ private fun detectStoryEmotion(line: String): String {
 }
 
 @Composable
-private fun VoiceSelectionScreen(story: String, voice: String, onVoice: (String) -> Unit, emotion: String, onEmotion: (String) -> Unit, rate: Float, onRate: (Float) -> Unit, onBack: () -> Unit) {
+private fun VoiceSelectionScreen(story: String, voice: String, onVoice: (String) -> Unit, emotion: String, onEmotion: (String) -> Unit, rate: Float, onRate: (Float) -> Unit, onBack: () -> Unit, onNext: () -> Unit) {
     val context = LocalContext.current
     val voices = listOf("Hindi • Natural", "Hindi • Storyteller", "Hindi • Soft", "English • Natural", "Bhojpuri • Natural", "Urdu • Natural")
     val emotions = listOf("Natural", "Happy", "Sad", "Angry", "Suspense")
@@ -1857,8 +1857,62 @@ private fun VoiceSelectionScreen(story: String, voice: String, onVoice: (String)
         }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Red)) { Text("पूरी कहानी का Voice Preview सुनें") }
         Text(previewStatus, color = Color.Gray, fontSize = 12.sp)
         Text("सीमा: यह फोन के TTS engine पर आधारित preview है। अलग-अलग character voices और प्राकृतिक अभिनय वाली AI voice के लिए आगे dedicated voice service जोड़नी होगी।", color = Color.Gray, fontSize = 11.sp)
+        Button(onClick = onNext, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Red)) { Text("Next • Theme & Music") }
         OutlinedButton(onClick = onBack, modifier = Modifier.fillMaxWidth()) { Text("वापस कहानी पर जाएँ") }
     }
 }
 
 
+
+
+@Composable
+private fun StoryThemeScreen(story: String, onBack: () -> Unit) {
+    val context = LocalContext.current
+    val prefs = remember { context.getSharedPreferences("billa_studio", Context.MODE_PRIVATE) }
+    var visualStyle by remember { mutableStateOf(prefs.getString("story_visual_style", "Cinematic Realistic").orEmpty()) }
+    var theme by remember { mutableStateOf(prefs.getString("story_theme", "Auto (Story Based)").orEmpty()) }
+    var music by remember { mutableStateOf(prefs.getString("story_music", "Auto (Story Based)").orEmpty()) }
+    var intensity by remember { mutableStateOf(prefs.getFloat("story_music_intensity", 0.55f)) }
+    val styles = listOf("Cinematic Realistic", "3D Animation", "Anime", "Cartoon", "Documentary", "Fantasy")
+    val themes = listOf("Auto (Story Based)", "Adventure", "Romance", "Horror", "Comedy", "Action", "Inspirational")
+    val musicOptions = listOf("Auto (Story Based)", "No Music", "Cinematic", "Happy", "Sad", "Suspense", "Action")
+    fun save() {
+        prefs.edit().putString("story_visual_style", visualStyle).putString("story_theme", theme)
+            .putString("story_music", music).putFloat("story_music_intensity", intensity).apply()
+    }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Text("Step 3 • Video Theme & Music", color = Gold, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+        Text("कहानी के अनुसार Auto विकल्प चुनें या अपनी पसंद बदलें।", color = Color.LightGray, fontSize = 12.sp)
+        Text("Visual Style", color = Gold, fontWeight = FontWeight.SemiBold)
+        styles.forEach { item ->
+            Surface(color = if (visualStyle == item) Color(0xFF39301A) else Panel, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth().clickable { visualStyle = item; save() }) {
+                Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    RadioButton(selected = visualStyle == item, onClick = { visualStyle = item; save() })
+                    Text(item, color = Color.White)
+                }
+            }
+        }
+        Text("Story Theme", color = Gold, fontWeight = FontWeight.SemiBold)
+        themes.forEach { item -> FilterChip(selected = theme == item, onClick = { theme = item; save() }, label = { Text(item) }) }
+        Text("Background Music", color = Gold, fontWeight = FontWeight.SemiBold)
+        musicOptions.forEach { item ->
+            Surface(color = if (music == item) Color(0xFF39301A) else Panel, shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth().clickable { music = item; save() }) {
+                Row(Modifier.padding(9.dp), verticalAlignment = Alignment.CenterVertically) {
+                    RadioButton(selected = music == item, onClick = { music = item; save() })
+                    Text(item, color = Color.White)
+                }
+            }
+        }
+        Text("Music Volume: ${(intensity * 100).toInt()}%", color = Color.White)
+        Slider(value = intensity, onValueChange = { intensity = it; save() }, valueRange = 0f..1f)
+        Surface(color = Panel, shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(12.dp)) {
+                Text("Story Preview", color = Gold, fontWeight = FontWeight.SemiBold)
+                Text(story.take(280), color = Color.White, fontSize = 12.sp)
+                Text("चयन सेव है; वास्तविक music playback/video generation अगले चरण में जोड़ा जाएगा।", color = Color.Gray, fontSize = 11.sp)
+            }
+        }
+        Button(onClick = { save() }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Red)) { Text("चयन सेव करें") }
+        OutlinedButton(onClick = onBack, modifier = Modifier.fillMaxWidth()) { Text("वापस Voice Selection") }
+    }
+}
