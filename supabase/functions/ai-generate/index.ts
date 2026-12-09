@@ -242,13 +242,19 @@ Deno.serve(async (req: Request) => {
     if (type === "AI Voice") {
       const voiceId = typeof body.voice_id === "string" && ["eve", "ara", "rex", "sal", "leo"].includes(body.voice_id.toLowerCase())
         ? body.voice_id.toLowerCase() : "ara";
-      const requestedLanguage = typeof body.language === "string" ? body.language : "hi";
-      const languageCode = ["hi", "en", "auto"].includes(requestedLanguage) ? requestedLanguage : "auto";
+      const requestedLanguage = typeof body.language === "string" ? body.language.toLowerCase() : "hindi";
+      // Grok TTS documents Hindi and English language codes. Other requested
+      // app languages use automatic detection because Bhojpuri/Urdu are not
+      // listed as explicit language codes in the current model documentation.
+      const languageCode = requestedLanguage === "hindi" || requestedLanguage === "hi" ? "hi"
+        : requestedLanguage === "english" || requestedLanguage === "en" ? "en"
+        : "auto";
       const mood = typeof body.emotion === "string" ? body.emotion.toLowerCase() : "natural";
-      const expressiveText = mood === "happy" ? "[say excitedly] " + prompt
-        : mood === "sad" ? "[say sadly, gently] " + prompt
-        : mood === "angry" ? "[say angrily] " + prompt
-        : mood === "suspense" ? "<whisper>" + prompt + "</whisper>"
+      // Use only documented inline speech tags; unsupported emotion directives
+      // can be read aloud literally by the speech model.
+      const expressiveText = mood === "happy" ? "[laugh] " + prompt
+        : mood === "sad" || mood === "soft" ? "<whisper>" + prompt + "</whisper>"
+        : mood === "suspense" ? "[pause] <whisper>" + prompt + "</whisper>"
         : prompt;
       try {
         const response = await cloudflareRun(account, cfToken, "xai/grok-tts", {
