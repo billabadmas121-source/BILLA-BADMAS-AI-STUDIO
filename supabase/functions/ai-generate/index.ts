@@ -138,7 +138,7 @@ Deno.serve(async (req: Request) => {
   if (body.type === "AI Video") {
     if (!agnesKey) return json(503, { error: "agnes_api_key_missing", generated: false, message: "Add AGNES_API_KEY in Supabase Edge Function Secrets. Do not put the key in the app." });
     const prompt = typeof body.prompt === "string" ? body.prompt.trim() : "";
-    if (!prompt || prompt.length > (type === "AI Voice" ? 15000 : 3000)) return json(400, { error: type === "AI Voice" ? "voice_text_must_be_1_to_15000_characters" : "prompt_must_be_1_to_3000_characters" });
+    if (!prompt || prompt.length > 3000) return json(400, { error: "prompt_must_be_1_to_3000_characters" });
     const seconds = Math.min(12, Math.max(4, Number(body.seconds) || 5));
     const aspectRatio = typeof body.aspect_ratio === "string" && ["16:9", "9:16", "1:1", "4:3", "3:4", "21:9"].includes(body.aspect_ratio) ? body.aspect_ratio : "16:9";
     try {
@@ -187,7 +187,7 @@ Deno.serve(async (req: Request) => {
   const quality = typeof body.quality === "string" ? body.quality : "1080p";
   const language = typeof body.language === "string" ? body.language : "Hindi";
   if (!["AI Video", "AI Photo", "AI Voice", "Script Writer"].includes(type)) return json(400, { error: "invalid_generation_type" });
-  if (!prompt || prompt.length > 3000) return json(400, { error: "prompt_must_be_1_to_3000_characters" });
+  if (!prompt || prompt.length > (type === "AI Voice" ? 15000 : 3000)) return json(400, { error: type === "AI Voice" ? "voice_text_must_be_1_to_15000_characters" : "prompt_must_be_1_to_3000_characters" });
   if (!["720p", "1080p", "4K"].includes(quality)) return json(400, { error: "invalid_quality" });
   if (!["Hindi", "Hinglish", "English", "Bhojpuri", "Urdu"].includes(language)) return json(400, { error: "invalid_language" });
   if (!account || !cfToken) return json(503, { error: "cloudflare_secrets_missing", generated: false, message: "Add Cloudflare credentials to Supabase Edge Function Secrets." });
