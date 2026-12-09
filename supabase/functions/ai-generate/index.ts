@@ -177,8 +177,8 @@ Deno.serve(async (req: Request) => {
       message: agnesKey
         ? "Agnes AI video requests are enabled at 720p for 4-12 seconds. Cloud AI voice uses the paid xAI Grok TTS model when Cloudflare credentials are configured."
         : (account && cfToken
-          ? "Script and photo generation are enabled. Add AGNES_API_KEY for cloud AI video; multilingual cloud voice is not integrated."
-          : "Add AGNES_API_KEY for cloud video and Cloudflare Account ID/API Token for script and photo generation."),
+          ? "Script, photo, and paid Grok cloud AI voice are enabled. Add AGNES_API_KEY for cloud AI video."
+          : "Add Cloudflare Account ID/API Token for script, photo, and paid Grok cloud AI voice; add AGNES_API_KEY for cloud video."),
     });
   }
 
