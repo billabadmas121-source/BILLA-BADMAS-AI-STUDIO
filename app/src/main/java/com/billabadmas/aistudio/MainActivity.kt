@@ -83,6 +83,8 @@ fun StudioApp() {
     var tab by remember { mutableStateOf("होम") }
     var language by remember { mutableStateOf("हिन्दी") }
     var prompt by remember { mutableStateOf("") }
+    var storyDraft by remember { mutableStateOf("") }
+    var storyStepNotice by remember { mutableStateOf("") }
     var type by remember { mutableStateOf("एआई वीडियो") }
     var quality by remember { mutableStateOf("1080p") }
     var notice by remember { mutableStateOf("") }
@@ -209,7 +211,14 @@ fun StudioApp() {
                             }
                         }) { type = it; tab = "बनाएँ" }
                     }
-                    "बनाएँ" -> CreateScreen(prompt, { prompt = it }, type, { type = it }, quality, { quality = it }, notice, generationNotice, generationBusy, generationId, generationResultUrl, {
+                    "बनाएँ" -> if (type == "Script Writer") StoryWritingScreen(storyDraft, { storyDraft = it }, storyStepNotice, {
+                        if (storyDraft.isBlank()) storyStepNotice = "पहले अपनी कहानी लिखें।"
+                        else if (storyDraft.trim().length < 20) storyStepNotice = "कहानी थोड़ी और विस्तार से लिखें (कम से कम 20 अक्षर)।"
+                        else {
+                            context.getSharedPreferences("billa_studio", Context.MODE_PRIVATE).edit().putString("story_draft", storyDraft).apply()
+                            storyStepNotice = "Step 1 पूरा! कहानी Device Draft में सेव है। अगला चरण Voice Selection होगा।"
+                        }
+                    }) else CreateScreen(prompt, { prompt = it }, type, { type = it }, quality, { quality = it }, notice, generationNotice, generationBusy, generationId, generationResultUrl, {
                         if (prompt.isBlank()) notice = "Pehle apna idea likhiye."
                         else {
                             projects.add(0, "$type • ${prompt.take(55)} • $quality")
@@ -1709,5 +1718,29 @@ private fun pollAndSaveAiVideo(context: Context, id: String, attempt: Int = 0, o
                 }, 15000L)
             }
         }
+    }
+}
+
+@Composable
+private fun StoryWritingScreen(story: String, onStoryChange: (String) -> Unit, notice: String, onNext: () -> Unit) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text("कहानी लिखें", color = Gold, fontSize = 23.sp, fontWeight = FontWeight.Bold)
+        Text("अपनी कहानी यहाँ लिखें। अगले चरण में इसी कहानी के हिसाब से आवाज़ चुनी जाएगी।", color = Color.LightGray, fontSize = 13.sp)
+        Surface(color = Panel, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("आपकी कहानी", color = Gold, fontWeight = FontWeight.SemiBold)
+                OutlinedTextField(value = story, onValueChange = onStoryChange, modifier = Modifier.fillMaxWidth().height(260.dp),
+                    placeholder = { Text("उदाहरण: एक छोटे गाँव में एक बहादुर बच्चा रहता था...") },
+                    colors = OutlinedTextFieldDefaults.colors(focusedTextColor = Color.White, unfocusedTextColor = Color.White, focusedBorderColor = Gold, unfocusedBorderColor = Color.Gray, cursorColor = Gold))
+                Text(story.length.toString() + " अक्षर", color = Color.Gray, fontSize = 11.sp)
+            }
+        }
+        Button(onClick = onNext, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Red)) {
+            Text("कहानी सेव करें और Next करें", color = Color.White, fontWeight = FontWeight.Bold)
+        }
+        if (notice.isNotBlank()) Surface(color = Panel, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
+            Text(notice, color = Gold, fontSize = 12.sp, modifier = Modifier.padding(12.dp))
+        }
+        Text("आपकी कहानी पहले Device Draft में सुरक्षित होगी।", color = Color.Gray, fontSize = 11.sp)
     }
 }
