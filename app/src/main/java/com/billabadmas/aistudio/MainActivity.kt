@@ -1758,48 +1758,80 @@ private fun StoryWritingScreen(story: String, onStoryChange: (String) -> Unit, n
 }
 
 
+
+private data class StoryVoiceLine(val text: String, val emotion: String)
+
+private fun detectStoryEmotion(line: String): String {
+    val t = line.lowercase(Locale.ROOT)
+    return when {
+        listOf("डर", "भय", "अचानक", "रहस्य", "साया", "कौन था", "खतरा", "चौंक", "सस्पेंस").any { t.contains(it) } -> "Suspense"
+        listOf("गुस्सा", "क्रोध", "चिल्ल", "नफरत", "मार दूंगा", "धोखा", "जोर से").any { t.contains(it) } -> "Angry"
+        listOf("रोया", "रोने", "दुख", "दर्द", "अकेला", "आंसू", "खो दिया", "मौत").any { t.contains(it) } -> "Sad"
+        listOf("खुश", "हंसी", "मुस्कुर", "वाह", "जीत", "शाबाश", "धन्यवाद", "प्यार").any { t.contains(it) } -> "Happy"
+        else -> "Natural"
+    }
+}
+
 @Composable
 private fun VoiceSelectionScreen(story: String, voice: String, onVoice: (String) -> Unit, emotion: String, onEmotion: (String) -> Unit, rate: Float, onRate: (Float) -> Unit, onBack: () -> Unit) {
     val context = LocalContext.current
     val voices = listOf("Hindi • Natural", "Hindi • Storyteller", "Hindi • Soft", "English • Natural", "Bhojpuri • Natural", "Urdu • Natural")
     val emotions = listOf("Natural", "Happy", "Sad", "Angry", "Suspense")
-    var previewStatus by remember { mutableStateOf("Preview के लिए आपके फोन का उपलब्ध Text-to-Speech engine इस्तेमाल होगा।") }
+    var autoMode by remember { mutableStateOf(context.getSharedPreferences("billa_studio", Context.MODE_PRIVATE).getBoolean("story_auto_voice_emotion", true)) }
+    var previewStatus by remember { mutableStateOf("Auto Voice और Auto Emotion चालू हैं। भाव का अनुमान कहानी के शब्दों से लगाया जाता है।") }
     var tts by remember { mutableStateOf<TextToSpeech?>(null) }
+    val lines = remember(story) { story.split(Regex("(?<=[.!?।])\\\\s+|\\\\n+")).map { it.trim() }.filter { it.isNotBlank() }.map { StoryVoiceLine(it, detectStoryEmotion(it)) } }
     DisposableEffect(Unit) {
         var engine: TextToSpeech? = null
         engine = TextToSpeech(context) { status ->
-            if (status == TextToSpeech.SUCCESS) {
-                engine?.language = when {
-                    voice.startsWith("English") -> Locale.ENGLISH
-                    voice.startsWith("Urdu") -> Locale("ur")
-                    voice.startsWith("Bhojpuri") -> Locale("hi", "IN")
-                    else -> Locale("hi", "IN")
-                }
-            }
+            if (status == TextToSpeech.SUCCESS) engine?.language = Locale("hi", "IN")
         }
         tts = engine
         onDispose { engine?.stop(); engine?.shutdown(); tts = null }
     }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp), verticalArrangement = Arrangement.spacedBy(13.dp)) {
-        Text("Step 2 • Voice Selection", color = Gold, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-        Text("अपनी कहानी के लिए आवाज़ चुनें। चुनाव अपने-आप सेव होगा।", color = Color.LightGray, fontSize = 13.sp)
-        Text("आवाज़", color = Gold, fontWeight = FontWeight.SemiBold)
+        Text("Step 2 • Voice & Emotion", color = Gold, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+        Text("Auto mode कहानी के शब्दों से हर हिस्से का mood चुनता है। यह rule-based अनुमान है, cloud AI emotion analysis नहीं।", color = Color.LightGray, fontSize = 12.sp)
+        Surface(color = Panel, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
+            Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                Column(Modifier.weight(1f)) {
+                    Text("Auto Voice + Auto Emotion", color = Gold, fontWeight = FontWeight.Bold)
+                    Text("डिफ़ॉल्ट रूप से चालू; चाहें तो Manual चुनें।", color = Color.Gray, fontSize = 11.sp)
+                }
+                Switch(checked = autoMode, onCheckedChange = {
+                    autoMode = it
+                    context.getSharedPreferences("billa_studio", Context.MODE_PRIVATE).edit().putBoolean("story_auto_voice_emotion", it).apply()
+                })
+            }
+        }
+        Text(if (autoMode) "Base voice: कहानी की भाषा के अनुसार" else "Manual voice चुनें", color = Gold, fontWeight = FontWeight.SemiBold)
         voices.forEach { item ->
             Surface(color = if (voice == item) Color(0xFF39301A) else Panel, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth().clickable { onVoice(item) }) {
-                Row(Modifier.padding(13.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
                     RadioButton(selected = voice == item, onClick = { onVoice(item) })
                     Text(item, color = Color.White)
                 }
             }
         }
-        Text("भाव / Emotion", color = Gold, fontWeight = FontWeight.SemiBold)
-        Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-            emotions.forEach { item ->
-                FilterChip(selected = emotion == item, onClick = { onEmotion(item) }, label = { Text(item) })
+        if (!autoMode) {
+            Text("Manual Emotion", color = Gold, fontWeight = FontWeight.SemiBold)
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                emotions.forEach { item -> FilterChip(selected = emotion == item, onClick = { onEmotion(item) }, label = { Text(item) }) }
             }
         }
         Text("बोलने की गति: ${"%.1f".format(rate)}x", color = Color.White)
         Slider(value = rate, onValueChange = onRate, valueRange = 0.7f..1.3f)
+        Text("कहानी के हिसाब से पहचाने गए भाव", color = Gold, fontWeight = FontWeight.SemiBold)
+        if (lines.isEmpty()) Text("पहले Step 1 में कहानी लिखें।", color = Color.Gray)
+        lines.take(30).forEachIndexed { index, line ->
+            val chosen = if (autoMode) line.emotion else emotion
+            Surface(color = Panel, shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("Part ${index + 1} • $chosen", color = Gold, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                    Text(line.text.take(240), color = Color.White, fontSize = 12.sp)
+                }
+            }
+        }
         Button(onClick = {
             val engine = tts
             if (engine == null) previewStatus = "फोन का Text-to-Speech engine अभी तैयार नहीं है।"
@@ -1810,17 +1842,23 @@ private fun VoiceSelectionScreen(story: String, voice: String, onVoice: (String)
                     else -> Locale("hi", "IN")
                 }
                 val result = engine.setLanguage(locale)
-                if (result == TextToSpeech.LANG_MISSING_DATA || result == TextToSpeech.LANG_NOT_SUPPORTED) previewStatus = "इस भाषा की आवाज़ आपके फोन में उपलब्ध नहीं है।"
+                if (result == TextToSpeech.LANG_MISSING_DATA || result == TextToSpeech.LANG_NOT_SUPPORTED) previewStatus = "इस भाषा की TTS आवाज़ फोन में उपलब्ध नहीं है।"
                 else {
-                    engine.setSpeechRate(rate)
-                    val sample = story.take(220).ifBlank { "नमस्कार, यह आपकी चुनी हुई आवाज़ का नमूना है।" }
-                    engine.speak(sample, TextToSpeech.QUEUE_FLUSH, null, "billa_voice_preview")
-                    previewStatus = "फोन के उपलब्ध TTS engine से नमूना चलाया जा रहा है। चुनी हुई voice style की सटीक आवाज़ की गारंटी नहीं है।"
+                    val previewLines = if (autoMode && lines.isNotEmpty()) lines.take(12) else listOf(StoryVoiceLine(story.take(120).ifBlank { "नमस्कार, यह आवाज़ का नमूना है।" }, emotion))
+                    previewLines.forEachIndexed { index, item ->
+                        val mood = if (autoMode) item.emotion else emotion
+                        engine.setSpeechRate((rate * when (mood) { "Happy" -> 1.08f; "Sad" -> 0.88f; "Suspense" -> 0.82f; "Angry" -> 1.12f; else -> 1.0f }).coerceIn(0.6f, 1.5f))
+                        engine.setPitch(when (mood) { "Happy" -> 1.12f; "Sad" -> 0.88f; "Angry" -> 0.92f; "Suspense" -> 0.82f; else -> 1.0f })
+                        engine.speak(item.text, if (index == 0) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD, null, "billa_story_preview_$index")
+                    }
+                    previewStatus = if (autoMode) "पहचाने गए mood के अनुसार TTS speed/pitch के साथ preview queue किया गया।" else "Manual emotion के साथ TTS preview queue किया गया।"
                 }
             }
-        }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Red)) { Text("आवाज़ का नमूना सुनें") }
+        }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Red)) { Text("पूरी कहानी का Voice Preview सुनें") }
         Text(previewStatus, color = Color.Gray, fontSize = 12.sp)
+        Text("सीमा: यह फोन के TTS engine पर आधारित preview है। अलग-अलग character voices और प्राकृतिक अभिनय वाली AI voice के लिए आगे dedicated voice service जोड़नी होगी।", color = Color.Gray, fontSize = 11.sp)
         OutlinedButton(onClick = onBack, modifier = Modifier.fillMaxWidth()) { Text("वापस कहानी पर जाएँ") }
     }
 }
+
 
