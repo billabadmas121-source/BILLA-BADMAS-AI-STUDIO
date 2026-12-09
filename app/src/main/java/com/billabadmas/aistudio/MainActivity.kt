@@ -34,7 +34,14 @@ import java.io.OutputStreamWriter
 import com.google.firebase.auth.FirebaseAuth
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.graphics.asImageBitmap
+import android.graphics.BitmapFactory
+import android.util.Base64
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -58,6 +65,7 @@ private val Black = Color(0xFF090909)
 private val Panel = Color(0xFF191919)
 private val Gold = Color(0xFFFFC928)
 private val Red = Color(0xFFE32636)
+private const val PROFILE_PHOTO_BASE64 = "REPLACE_BASE64"
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -949,11 +957,24 @@ private fun ProjectsScreen(projects: List<String>, cloudBusy: Boolean, cloudNoti
 
 @Composable
 private fun ProfileScreen(language: String, count: Int, email: String, onSignOut: () -> Unit) {
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp)) {
+    val profileBitmap = remember {
+        runCatching {
+            val bytes = Base64.decode(PROFILE_PHOTO_BASE64, Base64.DEFAULT)
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
+        }.getOrNull()
+    }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp),
+        horizontalAlignment = Alignment.CenterHorizontally) {
         Text("YOUR STUDIO", color = Gold, fontWeight = FontWeight.Bold, fontSize = 18.sp)
         Spacer(Modifier.height(14.dp))
         Surface(color = Panel, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(18.dp)) {
+            Column(Modifier.padding(18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                if (profileBitmap != null) {
+                    Image(bitmap = profileBitmap, contentDescription = "Profile photo",
+                        modifier = Modifier.size(116.dp).clip(CircleShape),
+                        contentScale = ContentScale.Crop)
+                }
+                Spacer(Modifier.height(12.dp))
                 Text("BILLA BADMAS AI STUDIO", color = Color.White, fontWeight = FontWeight.Bold)
                 Text("CREATE WITHOUT LIMITS", color = Gold, fontSize = 11.sp)
                 Spacer(Modifier.height(10.dp))
