@@ -87,6 +87,9 @@ fun StudioApp() {
     var storyStepNotice by remember { mutableStateOf("") }
     var storySaved by remember { mutableStateOf(false) }
     var storyPage by remember { mutableStateOf(0) }
+    var selectedVoice by remember { mutableStateOf(context.getSharedPreferences("billa_studio", Context.MODE_PRIVATE).getString("story_voice", "Hindi • Natural").orEmpty()) }
+    var selectedEmotion by remember { mutableStateOf(context.getSharedPreferences("billa_studio", Context.MODE_PRIVATE).getString("story_emotion", "Natural").orEmpty()) }
+    var voiceRate by remember { mutableStateOf(context.getSharedPreferences("billa_studio", Context.MODE_PRIVATE).getFloat("story_voice_rate", 1.0f)) }
     LaunchedEffect(storyDraft) {
         context.getSharedPreferences("billa_studio", Context.MODE_PRIVATE).edit().putString("story_draft", storyDraft).apply()
         storySaved = storyDraft.isNotBlank()
@@ -1754,18 +1757,70 @@ private fun StoryWritingScreen(story: String, onStoryChange: (String) -> Unit, n
     }
 }
 
+
 @Composable
-private fun VoiceSelectionPlaceholder(story: String, onBack: () -> Unit) {
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Text("Step 2 • Voice Selection", color = Gold, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-        Text("आपकी कहानी सुरक्षित है। अगला चरण आवाज़ चुनना है।", color = Color.LightGray)
-        Surface(color = Panel, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("सेव की गई कहानी", color = Gold, fontWeight = FontWeight.SemiBold)
-                Text(story.take(500), color = Color.White)
+private fun VoiceSelectionScreen(story: String, voice: String, onVoice: (String) -> Unit, emotion: String, onEmotion: (String) -> Unit, rate: Float, onRate: (Float) -> Unit, onBack: () -> Unit) {
+    val context = LocalContext.current
+    val voices = listOf("Hindi • Natural", "Hindi • Storyteller", "Hindi • Soft", "English • Natural", "Bhojpuri • Natural", "Urdu • Natural")
+    val emotions = listOf("Natural", "Happy", "Sad", "Angry", "Suspense")
+    var previewStatus by remember { mutableStateOf("Preview के लिए आपके फोन का उपलब्ध Text-to-Speech engine इस्तेमाल होगा।") }
+    var tts by remember { mutableStateOf<TextToSpeech?>(null) }
+    DisposableEffect(Unit) {
+        var engine: TextToSpeech? = null
+        engine = TextToSpeech(context) { status ->
+            if (status == TextToSpeech.SUCCESS) {
+                engine?.language = when {
+                    voice.startsWith("English") -> Locale.ENGLISH
+                    voice.startsWith("Urdu") -> Locale("ur")
+                    voice.startsWith("Bhojpuri") -> Locale("hi", "IN")
+                    else -> Locale("hi", "IN")
+                }
             }
         }
-        Text("Voice options अगली build में जोड़े जाएँगे।", color = Color.Gray, fontSize = 12.sp)
+        tts = engine
+        onDispose { engine?.stop(); engine?.shutdown(); tts = null }
+    }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp), verticalArrangement = Arrangement.spacedBy(13.dp)) {
+        Text("Step 2 • Voice Selection", color = Gold, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+        Text("अपनी कहानी के लिए आवाज़ चुनें। चुनाव अपने-आप सेव होगा।", color = Color.LightGray, fontSize = 13.sp)
+        Text("आवाज़", color = Gold, fontWeight = FontWeight.SemiBold)
+        voices.forEach { item ->
+            Surface(color = if (voice == item) Color(0xFF39301A) else Panel, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth().clickable { onVoice(item) }) {
+                Row(Modifier.padding(13.dp), verticalAlignment = Alignment.CenterVertically) {
+                    RadioButton(selected = voice == item, onClick = { onVoice(item) })
+                    Text(item, color = Color.White)
+                }
+            }
+        }
+        Text("भाव / Emotion", color = Gold, fontWeight = FontWeight.SemiBold)
+        Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+            emotions.forEach { item ->
+                FilterChip(selected = emotion == item, onClick = { onEmotion(item) }, label = { Text(item) })
+            }
+        }
+        Text("बोलने की गति: ${"%.1f".format(rate)}x", color = Color.White)
+        Slider(value = rate, onValueChange = onRate, valueRange = 0.7f..1.3f)
+        Button(onClick = {
+            val engine = tts
+            if (engine == null) previewStatus = "फोन का Text-to-Speech engine अभी तैयार नहीं है।"
+            else {
+                val locale = when {
+                    voice.startsWith("English") -> Locale.ENGLISH
+                    voice.startsWith("Urdu") -> Locale("ur")
+                    else -> Locale("hi", "IN")
+                }
+                val result = engine.setLanguage(locale)
+                if (result == TextToSpeech.LANG_MISSING_DATA || result == TextToSpeech.LANG_NOT_SUPPORTED) previewStatus = "इस भाषा की आवाज़ आपके फोन में उपलब्ध नहीं है।"
+                else {
+                    engine.setSpeechRate(rate)
+                    val sample = story.take(220).ifBlank { "नमस्कार, यह आपकी चुनी हुई आवाज़ का नमूना है।" }
+                    engine.speak(sample, TextToSpeech.QUEUE_FLUSH, null, "billa_voice_preview")
+                    previewStatus = "फोन के उपलब्ध TTS engine से नमूना चलाया जा रहा है। चुनी हुई voice style की सटीक आवाज़ की गारंटी नहीं है।"
+                }
+            }
+        }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Red)) { Text("आवाज़ का नमूना सुनें") }
+        Text(previewStatus, color = Color.Gray, fontSize = 12.sp)
         OutlinedButton(onClick = onBack, modifier = Modifier.fillMaxWidth()) { Text("वापस कहानी पर जाएँ") }
     }
 }
+
