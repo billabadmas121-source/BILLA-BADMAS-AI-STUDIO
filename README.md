@@ -29,6 +29,6 @@ Open in Android Studio, sync Gradle, then run on an Android 8.0+ device/emulator
 - Script Writer includes a clearly labeled offline template-based script builder (not cloud AI).
 - AI Voice includes Android on-device Text-to-Speech preview and story narration WAV export; language/voice availability depends on installed device speech data. This is not a cloud voice-cloning service.
 - The deployed `ai-generate` function supports Agnes AI text-to-video when `AGNES_API_KEY` is configured in Supabase Edge Function Secrets. Current provider output is 720p and 4–12 seconds; 1080p/4K and longer clips are not enabled. Cloud multilingual AI voice is not integrated. Cloudflare credentials are separately required for AI photo and script generation.
-- Offline photo slideshow MP4 export is available on-device. Full multi-scene AI video editor, voice-over muxing into generated videos, background-music mixing, 30-second episode parts, 1080p/4K rendering, payments, signed production APK, monitoring and support workflow remain pending.
+- Offline photo slideshow MP4 export is available on-device, with an optional narration audio track selected from the device. Full multi-scene AI video editor, voice-over muxing into generated videos, background-music mixing, 30-second episode parts, 1080p/4K rendering, payments, signed production APK, monitoring and support workflow remain pending.
 
 This repository currently builds a test APK. It is not yet a finished production AI generation app.
