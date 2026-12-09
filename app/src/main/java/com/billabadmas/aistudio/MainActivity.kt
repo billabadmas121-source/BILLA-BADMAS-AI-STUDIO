@@ -1576,6 +1576,90 @@ private fun createFreeAnimatedVideo(context: Context, prompt: String, onResult: 
         } catch (e: Exception) { frames.forEach { it.delete() }; android.os.Handler(android.os.Looper.getMainLooper()).post { onResult(false, "Video nahi bana: ${e.localizedMessage ?: "unknown"}") } }
     }.start()
 }
+private fun generateCloudAiVoice(
+    context: Context,
+    text: String,
+    language: String,
+    voiceId: String,
+    emotion: String,
+    onResult: (Boolean, String) -> Unit
+) {
+    val user = FirebaseAuth.getInstance().currentUser
+    if (user == null) { onResult(false, "Login required."); return }
+    user.getIdToken(true).addOnSuccessListener { tokenResult ->
+        val token = tokenResult.token
+        if (token.isNullOrBlank()) { onResult(false, "Firebase token missing."); return@addOnSuccessListener }
+        Thread {
+            var connection: HttpURLConnection? = null
+            try {
+                val endpoint = "${BuildConfig.SUPABASE_URL}/functions/v1/ai-generate"
+                connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
+                    requestMethod = "POST"
+                    connectTimeout = 20000
+                    readTimeout = 120000
+                    doOutput = true
+                    setRequestProperty("apikey", BuildConfig.SUPABASE_PUBLISHABLE_KEY)
+                    setRequestProperty("Authorization", "Bearer $token")
+                    setRequestProperty("Content-Type", "application/json")
+                }
+                val payload = JSONObject().apply {
+                    put("type", "AI Voice")
+                    put("prompt", text)
+                    put("quality", "1080p")
+                    put("language", language)
+                    put("voice_id", voiceId)
+                    put("emotion", emotion)
+                }.toString()
+                OutputStreamWriter(connection.outputStream, Charsets.UTF_8).use { it.write(payload) }
+                val code = connection.responseCode
+                val raw = (if (code in 200..299) connection.inputStream else connection.errorStream)
+                    ?.bufferedReader()?.use { it.readText() }.orEmpty()
+                val data = JSONObject(raw)
+                if (code !in 200..299 || !data.optBoolean("generated") || data.optString("audio_base64").isBlank()) {
+                    throw IllegalStateException(data.optString("message").ifBlank { data.optString("error").ifBlank { "HTTP $code" } })
+                }
+                val bytes = Base64.decode(data.getString("audio_base64"), Base64.DEFAULT)
+                if (bytes.isEmpty()) throw IllegalStateException("Generated audio is empty.")
+                val output = File(context.cacheDir, "BillaBadmas_CloudVoice_${System.currentTimeMillis()}.mp3")
+                output.writeBytes(bytes)
+                val saved = saveGeneratedAudioToGallery(context, output)
+                android.os.Handler(android.os.Looper.getMainLooper()).post {
+                    onResult(saved, if (saved) "Cloud AI voice MP3 Music/BillaBadmas में save हो गई।" else "AI voice बनी, लेकिन Music folder में save नहीं हो सकी।")
+                }
+            } catch (e: Exception) {
+                android.os.Handler(android.os.Looper.getMainLooper()).post {
+                    onResult(false, "Cloud AI voice failed: ${e.localizedMessage ?: "unknown error"}")
+                }
+            } finally { connection?.disconnect() }
+        }.start()
+    }.addOnFailureListener { onResult(false, it.localizedMessage ?: "Firebase token error") }
+}
+
+private fun saveGeneratedAudioToGallery(context: Context, source: File): Boolean {
+    return try {
+        if (!source.exists() || source.length() == 0L) return false
+        if (Build.VERSION.SDK_INT >= 29) {
+            val values = ContentValues().apply {
+                put(MediaStore.Audio.Media.DISPLAY_NAME, source.name)
+                put(MediaStore.Audio.Media.MIME_TYPE, "audio/mpeg")
+                put(MediaStore.Audio.Media.RELATIVE_PATH, Environment.DIRECTORY_MUSIC + "/BillaBadmas")
+                put(MediaStore.Audio.Media.IS_PENDING, 1)
+            }
+            val uri = context.contentResolver.insert(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, values)
+                ?: throw IllegalStateException("Audio file create nahi hui")
+            context.contentResolver.openOutputStream(uri)?.use { out -> source.inputStream().use { it.copyTo(out) } }
+                ?: throw IllegalStateException("Audio output stream nahi khula")
+            context.contentResolver.update(uri, ContentValues().apply { put(MediaStore.Audio.Media.IS_PENDING, 0) }, null, null)
+        } else {
+            val folder = File(context.getExternalFilesDir(Environment.DIRECTORY_MUSIC), "BillaBadmas")
+            if (!folder.exists()) folder.mkdirs()
+            source.copyTo(File(folder, source.name), overwrite = true)
+        }
+        source.delete()
+        true
+    } catch (_: Exception) { false }
+}
+
 private fun saveVoiceAudioToGallery(context: Context, source: File): Boolean {
     return try {
         if (!source.exists() || source.length() == 0L) return false
@@ -1901,6 +1985,9 @@ private fun VoiceSelectionScreen(story: String, voice: String, onVoice: (String)
     var autoMode by remember { mutableStateOf(context.getSharedPreferences("billa_studio", Context.MODE_PRIVATE).getBoolean("story_auto_voice_emotion", true)) }
     var previewStatus by remember { mutableStateOf("Auto Voice और Auto Emotion चालू हैं। भाव का अनुमान कहानी के शब्दों से लगाया जाता है।") }
     var exportVoiceStatus by remember { mutableStateOf("") }
+    var cloudVoiceConsent by remember { mutableStateOf(false) }
+    var cloudVoiceBusy by remember { mutableStateOf(false) }
+    var cloudVoiceStatus by remember { mutableStateOf("") }
     var tts by remember { mutableStateOf<TextToSpeech?>(null) }
     val lines = remember(story) { story.split(Regex("(?<=[.!?।])\\s+|\\n+")).map { it.trim() }.filter { it.isNotBlank() }.map { StoryVoiceLine(it, detectStoryEmotion(it)) } }
     DisposableEffect(Unit) {
@@ -1978,6 +2065,49 @@ private fun VoiceSelectionScreen(story: String, voice: String, onVoice: (String)
             }
         }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Red)) { Text("पूरी कहानी का Voice Preview सुनें") }
         Text(previewStatus, color = Color.Gray, fontSize = 12.sp)
+        Surface(color = Panel, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Cloud AI Voice • Grok TTS", color = Gold, fontWeight = FontWeight.Bold)
+                Text("Natural AI narration, 5 expressive voice styles और MP3 download. Hindi/English supported; Hinglish, Bhojpuri और Urdu के लिए auto language detection best-effort है।", color = Color.LightGray, fontSize = 11.sp)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(checked = cloudVoiceConsent, onCheckedChange = { cloudVoiceConsent = it })
+                    Text("मैं समझता/समझती हूँ कि Cloud AI Voice paid हो सकती है और usage मेरे Cloudflare account पर charge हो सकता है।", color = Color.White, fontSize = 11.sp)
+                }
+                Button(onClick = {
+                    if (story.isBlank()) {
+                        cloudVoiceStatus = "पहले Step 1 में कहानी लिखें।"
+                    } else if (!cloudVoiceConsent) {
+                        cloudVoiceStatus = "Paid Cloud AI Voice के लिए ऊपर सहमति चुनें।"
+                    } else {
+                        cloudVoiceBusy = true
+                        cloudVoiceStatus = "Cloud AI voice generate हो रही है..."
+                        val chosenMood = if (autoMode && lines.isNotEmpty()) lines.first().emotion else emotion
+                        val voiceId = when {
+                            voice.contains("Storyteller") -> "leo"
+                            voice.contains("Soft") -> "ara"
+                            voice.startsWith("English") -> "eve"
+                            voice.startsWith("Bhojpuri") -> "sal"
+                            voice.startsWith("Urdu") -> "ara"
+                            else -> "rex"
+                        }
+                        val voiceLanguage = when {
+                            voice.startsWith("English") -> "English"
+                            voice.startsWith("Bhojpuri") -> "Bhojpuri"
+                            voice.startsWith("Urdu") -> "Urdu"
+                            else -> "Hindi"
+                        }
+                        generateCloudAiVoice(context, story.trim(), voiceLanguage, voiceId, chosenMood) { success, detail ->
+                            cloudVoiceBusy = false
+                            cloudVoiceStatus = detail
+                        }
+                    }
+                }, enabled = !cloudVoiceBusy && cloudVoiceConsent && story.isNotBlank(), modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.buttonColors(containerColor = Red)) {
+                    Text(if (cloudVoiceBusy) "AI VOICE बन रही है..." else "CLOUD AI VOICE बनाएं • MP3", color = Color.White)
+                }
+                if (cloudVoiceStatus.isNotBlank()) Text(cloudVoiceStatus, color = Gold, fontSize = 12.sp)
+            }
+        }
         Button(onClick = {
             val engine = tts
             val textToSpeak = story.trim()
