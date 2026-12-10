@@ -18,6 +18,9 @@ import android.os.Environment
 import android.provider.MediaStore
 import java.io.File
 import androidx.media3.common.MediaItem
+import androidx.media3.common.C
+import androidx.media3.common.audio.GainProcessor
+import androidx.media3.transformer.Effects
 import androidx.media3.transformer.Composition
 import androidx.media3.transformer.EditedMediaItem
 import androidx.media3.transformer.EditedMediaItemSequence
@@ -1710,6 +1713,7 @@ private fun saveVoiceAudioToGallery(context: Context, source: File): Boolean {
     }
 }
 
+@OptIn(androidx.media3.common.util.UnstableApi::class)
 private fun exportPhotoSlideshowWithVoice(
     context: Context,
     photos: List<Uri>,
@@ -1728,8 +1732,11 @@ private fun exportPhotoSlideshowWithVoice(
                 retriever.release()
             }
         } ?: (photos.size * 3000L)
-        val frameDurationMs = (audioDurationMs / photos.size).coerceIn(1000L, 30000L)
-        val videoItems = photos.map { uri ->
+        // Match the slideshow's total duration to the narration exactly.
+        val baseFrameDurationMs = (audioDurationMs / photos.size).coerceAtLeast(1L)
+        val extraDurationMs = (audioDurationMs - baseFrameDurationMs * photos.size).coerceAtLeast(0L)
+        val videoItems = photos.mapIndexed { index, uri ->
+            val frameDurationMs = baseFrameDurationMs + if (index == photos.lastIndex) extraDurationMs else 0L
             val image = MediaItem.Builder().setUri(uri).setImageDurationMs(frameDurationMs).build()
             EditedMediaItem.Builder(image).build()
         }
@@ -1740,9 +1747,15 @@ private fun exportPhotoSlideshowWithVoice(
             sequences.add(EditedMediaItemSequence.Builder(listOf(narrationItem)).build())
         }
         backgroundMusic?.let { music ->
+            val targetGain = musicVolume.coerceIn(0f, 1f)
+            val gainProcessor = GainProcessor(object : GainProcessor.GainProvider {
+                override fun getGainFactorAtSamplePosition(samplePosition: Long, sampleRate: Int): Float = targetGain
+                override fun isUnityUntil(samplePosition: Long, sampleRate: Int): Long =
+                    if (targetGain >= 1f) C.TIME_END_OF_SOURCE else C.TIME_UNSET
+            })
             val musicItem = EditedMediaItem.Builder(MediaItem.fromUri(music))
                 .setRemoveVideo(true)
-                .setVolume(musicVolume.coerceIn(0f, 1f))
+                .setEffects(Effects(listOf(gainProcessor), emptyList()))
                 .build()
             sequences.add(EditedMediaItemSequence.Builder(listOf(musicItem)).build())
         }
