@@ -698,10 +698,19 @@ private fun CreateScreen(prompt: String, onPrompt: (String) -> Unit, type: Strin
                                     partVideoBusy[index] = true
                                     partVideoStatuses[index] = "Submitting video request..."
                                     val videoPrompt = "Create a standalone moving-scene AI short video, not a slideshow. Series: $selectedStory. Genre: $episodeGenre. Episode part ${index + 1} of ${episodePartScripts.size}. Maintain visual continuity, same characters and setting. Voice/dialogue language: $episodeVoiceLanguage. Visual style: $episodeVisualStyle. Scene and action: $part. Show motion, camera movement, character expressions and cinematic sound atmosphere. End with a transition/cliffhanger to the next episode. Generate video only."
-                                    submitAiGenerationRequest(context, "एआई वीडियो", videoPrompt, "720p") { success, id, detail ->
+                                    submitAiGenerationRequest(context, "एआई वीडियो", videoPrompt, "720p", seconds = 12) { success, id, detail ->
                                         partVideoBusy[index] = false
                                         partVideoStatuses[index] = detail
-                                        if (success && id.isNotBlank()) partVideoIds[index] = id
+                                        if (success && id.isNotBlank()) {
+                                            partVideoIds[index] = id
+                                            partVideoBusy[index] = true
+                                            partVideoStatuses[index] = "Video request accepted. Automatic status checking started..."
+                                            pollEpisodePartVideo(context, id) { status, url, message ->
+                                                partVideoBusy[index] = false
+                                                partVideoStatuses[index] = "$status • $message"
+                                                if (!url.isNullOrBlank()) partVideoUrls[index] = url
+                                            }
+                                        }
                                     }
                                 },
                                 enabled = partVideoBusy[index] != true && partVideoIds[index].isNullOrBlank(),
@@ -775,7 +784,7 @@ private fun CreateScreen(prompt: String, onPrompt: (String) -> Unit, type: Strin
                 if (selectedStory.isBlank()) storyNotice = "Pehle ek story select karein."
                 else {
                     onPrompt("IDEA: $prompt\\nGENRE: $episodeGenre\\nSELECTED STORY: $selectedStory\\nVOICE: $episodeVoiceLanguage\\nVIDEO STYLE: $episodeVisualStyle\\nPARTS: $episodeParts\\nCreate connected short episodes with a cliffhanger in every part.")
-                    storyNotice = "Settings select ho gayi. Real AI video rendering provider abhi integrate hona baaki hai."
+                    storyNotice = "Settings save ho gayi. Agnes AI provider configured hone par har Part ka 720p video generate hoga; Flash model 4–12 second clips banata hai."
                 }
             }, enabled = selectedStory.isNotBlank(), modifier = Modifier.fillMaxWidth(),
                 colors = ButtonDefaults.buttonColors(containerColor = Red)) {
@@ -1331,6 +1340,7 @@ private fun submitAiGenerationRequest(
     type: String,
     prompt: String,
     quality: String,
+    seconds: Int = 5,
     onResult: (Boolean, String, String) -> Unit
 ) {
     val user = FirebaseAuth.getInstance().currentUser
@@ -1356,6 +1366,7 @@ private fun submitAiGenerationRequest(
                     put("prompt", prompt.trim())
                     put("quality", quality)
                     put("language", "Hindi")
+                    if (type == "एआई वीडियो") put("seconds", seconds.coerceIn(4, 12))
                 }.toString()
                 OutputStreamWriter(connection.outputStream, Charsets.UTF_8).use { it.write(payload) }
                 val code = connection.responseCode
@@ -1837,7 +1848,7 @@ private fun requestEpisodeParts(
                 val parts = (0 until arr.length()).map { arr.getString(it).trim() }.filter { it.isNotBlank() }
                 if (parts.size != partCount) throw IllegalStateException("AI ne $partCount ke badle ${parts.size} Parts diye. Dobara try karein.")
                 android.os.Handler(android.os.Looper.getMainLooper()).post {
-                    onResult(parts, "AI ke $partCount story Parts ready hain. Abhi scripts hain; moving AI video rendering alag se integrate karna baaki hai.")
+                    onResult(parts, "AI ke $partCount story Parts ready hain. Har Part ke liye alag 720p moving video generate kar sakte hain.")
                 }
             } catch (e: Exception) {
                 android.os.Handler(android.os.Looper.getMainLooper()).post {
@@ -1913,6 +1924,32 @@ private fun requestEpisodeStoryIdeas(context: Context, idea: String, genre: Stri
     }
 }
 
+
+private fun pollEpisodePartVideo(
+    context: Context,
+    id: String,
+    attempt: Int = 0,
+    onUpdate: (String, String?, String) -> Unit
+) {
+    if (attempt >= 40) {
+        onUpdate("timeout", null, "Video abhi ready nahi hua. CHECK STATUS dabakar dobara dekhein.")
+        return
+    }
+    checkAiGenerationStatus(context, id) { status, url, detail ->
+        when {
+            status == "completed" && !url.isNullOrBlank() ->
+                onUpdate("completed", url, "Part video ready hai. DOWNLOAD PART button dabayein.")
+            status == "failed" ->
+                onUpdate("failed", null, detail)
+            else -> {
+                onUpdate("processing", null, "Video render ho raha hai (${(attempt + 1) * 15}s). $detail")
+                android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+                    pollEpisodePartVideo(context, id, attempt + 1, onUpdate)
+                }, 15000L)
+            }
+        }
+    }
+}
 
 private fun pollAndSaveAiVideo(context: Context, id: String, attempt: Int = 0, onUpdate: (String, String?, String) -> Unit) {
     if (attempt >= 40) {
