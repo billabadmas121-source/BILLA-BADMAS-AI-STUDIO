@@ -525,6 +525,13 @@ private fun CreateScreen(prompt: String, onPrompt: (String) -> Unit, type: Strin
     var socialCaption by remember { mutableStateOf("") }
     var socialHashtags by remember { mutableStateOf("") }
     var freeVideoNotice by remember { mutableStateOf("") }
+    var aiVideoVoiceUri by remember { mutableStateOf<Uri?>(null) }
+    var aiVideoSyncBusy by remember { mutableStateOf(false) }
+    var aiVideoSyncNotice by remember { mutableStateOf("") }
+    val aiVideoVoicePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        aiVideoVoiceUri = uri
+        aiVideoSyncNotice = if (uri == null) "Voice selection cancelled." else "Voice selected. Sync and export to MP4."
+    }
     var offlineScript by remember { mutableStateOf("") }
     var episodeGenre by remember { mutableStateOf("गाँव की कहानी") }
     var episodeVoiceLanguage by remember { mutableStateOf("Hindi") }
@@ -852,6 +859,25 @@ private fun CreateScreen(prompt: String, onPrompt: (String) -> Unit, type: Strin
             TextButton(onClick = { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(generationResultUrl))) } }) {
                 Text("OPEN VIDEO LINK", color = Gold)
             }
+            OutlinedButton(onClick = { aiVideoVoicePicker.launch("audio/*") }, enabled = !aiVideoSyncBusy, modifier = Modifier.fillMaxWidth()) {
+                Text(if (aiVideoVoiceUri == null) "VOICE AUDIO चुनें और VIDEO से SYNC करें" else "VOICE SELECTED • CHANGE", color = Gold)
+            }
+            Button(onClick = {
+                val voiceUri = aiVideoVoiceUri
+                if (voiceUri == null) aiVideoSyncNotice = "Pehle narration audio select karein."
+                else {
+                    aiVideoSyncBusy = true
+                    aiVideoSyncNotice = "Voice aur AI video sync karke MP4 render ho raha hai..."
+                    mergeAiVideoWithVoice(context, Uri.parse(generationResultUrl), voiceUri) { success, detail ->
+                        aiVideoSyncBusy = false
+                        aiVideoSyncNotice = detail
+                    }
+                }
+            }, enabled = !aiVideoSyncBusy && aiVideoVoiceUri != null, modifier = Modifier.fillMaxWidth(),
+                colors = ButtonDefaults.buttonColors(containerColor = Red)) {
+                Text(if (aiVideoSyncBusy) "VOICE-VIDEO SYNC HO RAHA HAI..." else "SYNC VOICE + EXPORT FINAL MP4", color = Color.White)
+            }
+            if (aiVideoSyncNotice.isNotBlank()) Text(aiVideoSyncNotice, color = Gold, fontSize = 11.sp)
             if (downloadNotice.isNotBlank()) Text(downloadNotice, color = Gold, fontSize = 11.sp)
         }
         Spacer(Modifier.height(10.dp))
@@ -1710,6 +1736,75 @@ private fun saveVoiceAudioToGallery(context: Context, source: File): Boolean {
         true
     } catch (_: Exception) {
         false
+    }
+}
+
+@OptIn(androidx.media3.common.util.UnstableApi::class)
+private fun mergeAiVideoWithVoice(
+    context: Context,
+    videoUri: Uri,
+    voiceUri: Uri,
+    onResult: (Boolean, String) -> Unit
+) {
+    val output = File(context.cacheDir, "BillaBadmas_Synced_${System.currentTimeMillis()}.mp4")
+    try {
+        val videoItem = EditedMediaItem.Builder(MediaItem.fromUri(videoUri))
+            .setRemoveAudio(true)
+            .build()
+        val voiceItem = EditedMediaItem.Builder(MediaItem.fromUri(voiceUri))
+            .setRemoveVideo(true)
+            .build()
+        val videoSequence = EditedMediaItemSequence.Builder(listOf(videoItem)).build()
+        val voiceSequence = EditedMediaItemSequence.Builder(listOf(voiceItem)).build()
+        val composition = Composition.Builder(listOf(videoSequence, voiceSequence)).build()
+        val transformer = Transformer.Builder(context).addListener(object : Transformer.Listener {
+            override fun onCompleted(composition: Composition, exportResult: ExportResult) {
+                Thread {
+                    try {
+                        if (!output.exists() || output.length() <= 0L) throw IllegalStateException("Synced MP4 empty hai.")
+                        if (Build.VERSION.SDK_INT >= 29) {
+                            val values = ContentValues().apply {
+                                put(MediaStore.Video.Media.DISPLAY_NAME, output.name)
+                                put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")
+                                put(MediaStore.Video.Media.RELATIVE_PATH, Environment.DIRECTORY_MOVIES + "/BillaBadmas")
+                                put(MediaStore.Video.Media.IS_PENDING, 1)
+                            }
+                            val savedUri = context.contentResolver.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values)
+                                ?: throw IllegalStateException("Gallery video create nahi hui.")
+                            context.contentResolver.openOutputStream(savedUri)?.use { stream ->
+                                output.inputStream().use { input -> input.copyTo(stream) }
+                            } ?: throw IllegalStateException("Gallery output stream nahi khula.")
+                            context.contentResolver.update(savedUri, ContentValues().apply {
+                                put(MediaStore.Video.Media.IS_PENDING, 0)
+                            }, null, null)
+                        } else {
+                            val folder = context.getExternalFilesDir(Environment.DIRECTORY_MOVIES)
+                                ?: throw IllegalStateException("Movies folder unavailable.")
+                            output.copyTo(File(folder, output.name), overwrite = true)
+                        }
+                        output.delete()
+                        android.os.Handler(android.os.Looper.getMainLooper()).post {
+                            onResult(true, "Synced MP4 Movies/BillaBadmas mein save ho gaya. Voice video ke start se sync hai.")
+                        }
+                    } catch (e: Exception) {
+                        output.delete()
+                        android.os.Handler(android.os.Looper.getMainLooper()).post {
+                            onResult(false, "Synced MP4 save failed: ${e.localizedMessage ?: "unknown error"}")
+                        }
+                    }
+                }.start()
+            }
+            override fun onError(composition: Composition, exportResult: ExportResult, exportException: ExportException) {
+                output.delete()
+                android.os.Handler(android.os.Looper.getMainLooper()).post {
+                    onResult(false, "Voice-video render failed: ${exportException.localizedMessage ?: "unsupported media"}")
+                }
+            }
+        }).build()
+        transformer.start(composition, output.absolutePath)
+    } catch (e: Exception) {
+        output.delete()
+        onResult(false, "Voice-video sync start failed: ${e.localizedMessage ?: "unknown error"}")
     }
 }
 
