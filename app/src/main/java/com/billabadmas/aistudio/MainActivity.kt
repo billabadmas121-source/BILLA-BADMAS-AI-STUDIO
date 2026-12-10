@@ -543,6 +543,8 @@ private fun CreateScreen(prompt: String, onPrompt: (String) -> Unit, type: Strin
     var exportBusy by remember { mutableStateOf(false) }
     var exportNotice by remember { mutableStateOf("") }
     var voiceAudioUri by remember { mutableStateOf<Uri?>(null) }
+    var backgroundMusicUri by remember { mutableStateOf<Uri?>(null) }
+    var backgroundMusicVolume by remember { mutableFloatStateOf(0.22f) }
     val slideshowPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetMultipleContents()) { uris ->
         slideshowUris = uris
         exportNotice = if (uris.isEmpty()) "No photos selected." else uris.size.toString() + " photos selected."
@@ -550,6 +552,10 @@ private fun CreateScreen(prompt: String, onPrompt: (String) -> Unit, type: Strin
     val voiceAudioPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         voiceAudioUri = uri
         if (uri != null) exportNotice = "Voice-over audio selected. MP4 will include this narration."
+    }
+    val backgroundMusicPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        backgroundMusicUri = uri
+        exportNotice = if (uri == null) "Music selection cancelled." else "Background music selected. It will be mixed under narration."
     }
     val localTts = remember {
         TextToSpeech(context) { status ->
@@ -898,12 +904,18 @@ private fun CreateScreen(prompt: String, onPrompt: (String) -> Unit, type: Strin
             OutlinedButton(onClick = { voiceAudioPicker.launch("audio/*") }, enabled = !exportBusy, modifier = Modifier.fillMaxWidth()) {
                 Text(if (voiceAudioUri == null) "VOICE-OVER AUDIO चुनें (OPTIONAL)" else "VOICE-OVER AUDIO SELECTED • CHANGE", color = Gold)
             }
+            OutlinedButton(onClick = { backgroundMusicPicker.launch("audio/*") }, enabled = !exportBusy, modifier = Modifier.fillMaxWidth()) {
+                Text(if (backgroundMusicUri == null) "BACKGROUND MUSIC चुनें (OPTIONAL)" else "BACKGROUND MUSIC SELECTED • CHANGE", color = Gold)
+            }
+            Text("Background music volume: ${(backgroundMusicVolume * 100).toInt()}%", color = Color.White, fontSize = 12.sp)
+            Slider(value = backgroundMusicVolume, onValueChange = { backgroundMusicVolume = it }, valueRange = 0f..1f, enabled = !exportBusy)
             Button(onClick = {
                 exportBusy = true
                 exportNotice = "MP4 render ho raha hai. App ko khula rakhein..."
                 val narration = voiceAudioUri
-                if (narration != null) {
-                    exportPhotoSlideshowWithVoice(context, slideshowUris, narration) { _, detail -> exportBusy = false; exportNotice = detail }
+                val music = backgroundMusicUri
+                if (narration != null || music != null) {
+                    exportPhotoSlideshowWithVoice(context, slideshowUris, narration, music, backgroundMusicVolume) { _, detail -> exportBusy = false; exportNotice = detail }
                 } else {
                     exportPhotoSlideshow(context, slideshowUris) { _, detail -> exportBusy = false; exportNotice = detail }
                 }
@@ -1701,16 +1713,20 @@ private fun saveVoiceAudioToGallery(context: Context, source: File): Boolean {
 private fun exportPhotoSlideshowWithVoice(
     context: Context,
     photos: List<Uri>,
-    voiceAudio: Uri,
+    voiceAudio: Uri?,
+    backgroundMusic: Uri?,
+    musicVolume: Float,
     onResult: (Boolean, String) -> Unit
 ) {
     try {
-        val retriever = MediaMetadataRetriever()
-        val audioDurationMs = try {
-            retriever.setDataSource(context, voiceAudio)
-            retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()
-        } finally {
-            retriever.release()
+        val audioDurationMs = voiceAudio?.let { audio ->
+            val retriever = MediaMetadataRetriever()
+            try {
+                retriever.setDataSource(context, audio)
+                retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()
+            } finally {
+                retriever.release()
+            }
         } ?: (photos.size * 3000L)
         val frameDurationMs = (audioDurationMs / photos.size).coerceIn(1000L, 30000L)
         val videoItems = photos.map { uri ->
@@ -1718,9 +1734,19 @@ private fun exportPhotoSlideshowWithVoice(
             EditedMediaItem.Builder(image).build()
         }
         val videoSequence = EditedMediaItemSequence.Builder(videoItems).build()
-        val audioItem = EditedMediaItem.Builder(MediaItem.fromUri(voiceAudio)).setRemoveVideo(true).build()
-        val audioSequence = EditedMediaItemSequence.Builder(listOf(audioItem)).build()
-        val composition = Composition.Builder(listOf(videoSequence, audioSequence)).build()
+        val sequences = mutableListOf(videoSequence)
+        voiceAudio?.let { audio ->
+            val narrationItem = EditedMediaItem.Builder(MediaItem.fromUri(audio)).setRemoveVideo(true).build()
+            sequences.add(EditedMediaItemSequence.Builder(listOf(narrationItem)).build())
+        }
+        backgroundMusic?.let { music ->
+            val musicItem = EditedMediaItem.Builder(MediaItem.fromUri(music))
+                .setRemoveVideo(true)
+                .setVolume(musicVolume.coerceIn(0f, 1f))
+                .build()
+            sequences.add(EditedMediaItemSequence.Builder(listOf(musicItem)).build())
+        }
+        val composition = Composition.Builder(sequences).build()
         val output = File(context.cacheDir, "BillaBadmas_Voiceover_${System.currentTimeMillis()}.mp4")
         val transformer = Transformer.Builder(context).addListener(object : Transformer.Listener {
             override fun onCompleted(composition: Composition, exportResult: ExportResult) {
