@@ -18,8 +18,6 @@ import android.os.Environment
 import android.provider.MediaStore
 import java.io.File
 import androidx.media3.common.MediaItem
-import androidx.media3.common.C
-import androidx.media3.common.audio.GainProcessor
 import androidx.media3.transformer.Effects
 import androidx.media3.transformer.Composition
 import androidx.media3.transformer.EditedMediaItem
@@ -1842,15 +1840,9 @@ private fun exportPhotoSlideshowWithVoice(
             sequences.add(EditedMediaItemSequence.Builder(listOf(narrationItem)).build())
         }
         backgroundMusic?.let { music ->
-            val targetGain = musicVolume.coerceIn(0f, 1f)
-            val gainProcessor = GainProcessor(object : GainProcessor.GainProvider {
-                override fun getGainFactorAtSamplePosition(samplePosition: Long, sampleRate: Int): Float = targetGain
-                override fun isUnityUntil(samplePosition: Long, sampleRate: Int): Long =
-                    if (targetGain >= 1f) C.TIME_END_OF_SOURCE else C.TIME_UNSET
-            })
+            // Keep background music as a separate audio sequence; Media3 mixes it with narration.
             val musicItem = EditedMediaItem.Builder(MediaItem.fromUri(music))
                 .setRemoveVideo(true)
-                .setEffects(Effects(listOf(gainProcessor), emptyList()))
                 .build()
             sequences.add(EditedMediaItemSequence.Builder(listOf(musicItem)).build())
         }
