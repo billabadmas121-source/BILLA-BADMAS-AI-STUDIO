@@ -523,6 +523,8 @@ private fun CreateScreen(prompt: String, onPrompt: (String) -> Unit, type: Strin
     var socialCaption by remember { mutableStateOf("") }
     var socialHashtags by remember { mutableStateOf("") }
     var freeVideoNotice by remember { mutableStateOf("") }
+    var providerCheckBusy by remember { mutableStateOf(false) }
+    var providerCheckNotice by remember { mutableStateOf("") }
     var aiVideoVoiceUri by remember { mutableStateOf<Uri?>(null) }
     var aiVideoSyncBusy by remember { mutableStateOf(false) }
     var aiVideoSyncNotice by remember { mutableStateOf("") }
@@ -647,6 +649,21 @@ private fun CreateScreen(prompt: String, onPrompt: (String) -> Unit, type: Strin
                         Text(if (generationBusy) "AI VIDEO REQUEST SUBMIT HO RAHI HAI..." else "CLOUD AI VIDEO बनाएँ • 720p", color = Black)
                     }
                     if (generationNotice.isNotBlank()) Text(generationNotice, color = Gold, fontSize = 11.sp)
+                    OutlinedButton(
+                        onClick = {
+                            providerCheckBusy = true
+                            providerCheckNotice = "AI video provider configuration check ho raha hai..."
+                            checkAiVideoProviderStatus(context) { ok, detail ->
+                                providerCheckBusy = false
+                                providerCheckNotice = detail
+                            }
+                        },
+                        enabled = !providerCheckBusy,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(if (providerCheckBusy) "CHECKING PROVIDER..." else "CHECK AI VIDEO SETUP", color = Gold)
+                    }
+                    if (providerCheckNotice.isNotBlank()) Text(providerCheckNotice, color = Gold, fontSize = 11.sp)
                 }
             }
             Spacer(Modifier.height(12.dp))
@@ -1441,6 +1458,47 @@ private fun submitAiGenerationRequest(
             } finally { connection?.disconnect() }
         }.start()
     }.addOnFailureListener { onResult(false, "", it.localizedMessage ?: "Firebase token error") }
+}
+
+private fun checkAiVideoProviderStatus(context: Context, onResult: (Boolean, String) -> Unit) {
+    val user = FirebaseAuth.getInstance().currentUser
+    if (user == null) { onResult(false, "Firebase login required."); return }
+    user.getIdToken(true).addOnSuccessListener { tokenResult ->
+        val token = tokenResult.token
+        if (token.isNullOrBlank()) { onResult(false, "Firebase ID token missing. Sign in again."); return@addOnSuccessListener }
+        Thread {
+            var connection: HttpURLConnection? = null
+            try {
+                val endpoint = "${BuildConfig.SUPABASE_URL}/functions/v1/ai-generate"
+                connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
+                    requestMethod = "POST"
+                    connectTimeout = 15000
+                    readTimeout = 20000
+                    doOutput = true
+                    setRequestProperty("apikey", BuildConfig.SUPABASE_PUBLISHABLE_KEY)
+                    setRequestProperty("Authorization", "Bearer $token")
+                    setRequestProperty("Content-Type", "application/json")
+                }
+                OutputStreamWriter(connection.outputStream, Charsets.UTF_8).use {
+                    it.write(JSONObject().put("action", "status").toString())
+                }
+                val code = connection.responseCode
+                val raw = (if (code in 200..299) connection.inputStream else connection.errorStream)
+                    ?.bufferedReader()?.use { it.readText() }.orEmpty()
+                val data = JSONObject(raw)
+                val videoReady = data.optJSONObject("capabilities")?.optBoolean("ai_video", false) == true
+                val provider = data.optString("video_provider", "unknown")
+                val message = data.optString("message").ifBlank { data.optString("error").ifBlank { "HTTP $code" } }
+                val detail = if (videoReady) "AI VIDEO PROVIDER READY • $provider\n$message"
+                    else "AI VIDEO NOT CONFIGURED • $provider\n$message\nSupabase Edge Function Secrets mein AGNES_API_KEY add karna zaroori hai."
+                android.os.Handler(android.os.Looper.getMainLooper()).post { onResult(videoReady, detail) }
+            } catch (e: Exception) {
+                android.os.Handler(android.os.Looper.getMainLooper()).post {
+                    onResult(false, "Provider check failed: ${e.localizedMessage ?: "network error"}")
+                }
+            } finally { connection?.disconnect() }
+        }.start()
+    }.addOnFailureListener { onResult(false, "Firebase token error: ${it.localizedMessage ?: "unknown"}") }
 }
 
 private fun checkAiGenerationStatus(
